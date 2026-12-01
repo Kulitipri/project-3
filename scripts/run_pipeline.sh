@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy pipeline theo đúng thứ tự (15 bước + phân tích lỗi).
+# Chạy pipeline theo đúng thứ tự (15 bước HDFS + phân tích lỗi; bước 16–17 trên BGL nếu đã tải data/raw/BGL/BGL.log).
 # Cách dùng (từ thư mục ~/project-3, đã activate venv):
 #   bash scripts/run_pipeline.sh                      # dùng configs/config.yaml
 #   bash scripts/run_pipeline.sh configs/khac.yaml    # dùng file config khác
@@ -45,3 +45,10 @@ echo "=== [14/15] Chờ xác nhận + phản hồi của người vận hành, �
 python -m src.stream_feedback --config "$CONFIG"
 echo "=== [15/15] So sánh cuối các bộ phát hiện theo luồng ==="
 python -m src.stream_compare --config "$CONFIG"
+if [ "$CONFIG" = "configs/config.yaml" ] && [ -f data/raw/BGL/BGL.log ]; then
+  echo "=== [16] BGL: parse, so sánh DeepLog với phép đếm và Markov ==="
+  python -m src.bgl_prepare --config configs/config_bgl.yaml
+  python -m src.bgl_compare --config configs/config_bgl.yaml
+  echo "=== [17] Hỏi người vận hành khi gặp mẫu log mới (BGL và HDFS) ==="
+  python -m src.feedback_novelty --config configs/config_bgl.yaml
+fi

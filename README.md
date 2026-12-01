@@ -3,7 +3,10 @@
 Mục tiêu: parse log HDFS → tạo chuỗi sự kiện theo block → train DeepLog (LSTM)
 → phát hiện bất thường bằng luật top-g → so sánh với một phương pháp cổ điển (PCA / Isolation Forest).
 
-**Trạng thái: tuần 5** — phát hiện theo luồng: demo phát lại log theo thời gian, cảnh báo kèm lý do, kiểm tra trùng kết quả
+**Trạng thái: tuần 6** — kiểm tra kết luận trên bộ log thứ hai (BGL, siêu máy tính BlueGene/L): DeepLog so với phép
+đếm và Markov theo cùng giao thức chia thời gian; cơ chế hỏi người vận hành khi gặp mẫu log mới (BGL và HDFS), kèm
+gộp cảnh báo trong lúc chờ trả lời (BGL toàn hệ thống: F1 0,466 → 0,960 trên eval, 0,367 → 0,958 trên nửa kiểm tra cuối).
+Tuần 5: phát hiện theo luồng: demo phát lại log theo thời gian, cảnh báo kèm lý do, kiểm tra trùng kết quả
 offline ở mọi block; tính lại kết quả và độ trễ theo quy tắc không dùng sự kiện tương lai;
 cách chấm mới của DeepLog (độ bất ngờ trộn tần suất), phản hồi người vận hành, đối chứng không học sâu.
 Tuần 4: luật bất biến học từ session Normal (sự kiện lạ, nhân bản đúng hạn) kết hợp với DeepLog;
@@ -31,10 +34,12 @@ project-3/
 ├── configs/
 │   ├── config.yaml          # toàn bộ đường dẫn + tham số (đọc qua src/config.py)
 │   ├── config_random.yaml   # TUẦN 4: như trên nhưng chia random, kết quả ghi vào thư mục riêng
+│   ├── config_bgl.yaml      # TUẦN 6: đường dẫn + tham số cho bộ BGL
+│   ├── drain3_bgl.ini       # TUẦN 6: Drain3 cho BGL (che mã node, hex, đường dẫn, số)
 │   ├── drain3_basic.ini     # TUẦN 1: Drain3 cơ bản, chỉ che mã block, IP, con số
 │   └── drain3.ini           # TUẦN 2: Drain3 đã chỉnh cho HDFS_v1 (29 template)
 ├── data/                    # không đưa lên GitHub
-│   ├── raw/                 # HDFS_2k/, HDFS_v1/ (tự tải về, xem mục 3)
+│   ├── raw/                 # HDFS_2k/, HDFS_v1/, BGL/ (tự tải về, xem mục 3)
 │   ├── interim/             # kết quả bước 1: log có cấu trúc, bảng template, block_stats.csv
 │   └── processed/           # kết quả bước 2–3: sessions.pkl, event_index.json, splits/
 ├── documents/
@@ -70,6 +75,9 @@ project-3/
 │   ├── stream_compare.py    # BƯỚC 15 (tuần 5): độ bất ngờ trộn tần suất, luật hiếm, Markov, phản hồi; chốt trên holdout
 │   ├── stream_feedback.py   # BƯỚC 14 (tuần 5): chờ xác nhận + phản hồi người vận hành, đối chứng n-gram
 │   ├── stream_demo.py       # BƯỚC 13 (tuần 5): demo phát lại log, kiểm tra demo = offline, đo tốc độ
+│   ├── bgl_prepare.py       # BƯỚC 16a (tuần 6): parse BGL theo thời gian, gom thành chuỗi (cửa sổ toàn hệ thống / midplane)
+│   ├── bgl_compare.py       # BƯỚC 16b (tuần 6): DeepLog 5 seed so với luật hiếm, Markov, PCA, Isolation Forest trên BGL
+│   ├── feedback_novelty.py  # BƯỚC 17 (tuần 6): hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS
 │   ├── block_stats.py       # vị trí, thời gian, nhãn của từng block
 │   └── validate_parsing.py  # so kết quả parse với đáp án Loghub
 ├── outputs/
@@ -118,6 +126,16 @@ ls -lh data/raw/HDFS_v1 data/raw/HDFS_v1/preprocessed
 Cần có `HDFS.log` (~1,5GB, 11.175.629 dòng) và trong `preprocessed/`: `anomaly_label.csv` (nhãn của từng block),
 `HDFS.log_templates.csv`, `Event_traces.csv`. Hai file sau là kết quả parse của Loghub, chỉ dùng để kiểm tra.
 
+**Bộ BGL (tuần 6):** bản của Loghub trên Zenodo (bản ghi 8196385), `BGL.zip` ~57MB, md5 `4452953c470f2d95fcb32d5f6e733f7a`:
+
+```bash
+mkdir -p data/raw/BGL && cd data/raw/BGL
+curl -sSfL -o BGL.zip "https://zenodo.org/records/8196385/files/BGL.zip?download=1"
+unzip BGL.zip && cd ../../..
+```
+
+Cần có `BGL.log` (~709MB, 4.747.963 dòng, 215 ngày). Cột đầu mỗi dòng là nhãn: `-` là bình thường, còn lại là cảnh báo.
+
 ## 4. Chạy
 
 Luôn chạy bằng `python -m src.<tên_module>` từ thư mục `~/project-3`, vì các file import nhau theo dạng `from src.xxx import ...`.
@@ -152,9 +170,12 @@ python -m src.stream_feedback                      # BƯỚC 14 (~3 phút, sau b
 python -m src.stream_compare                       # BƯỚC 15 (~5 phút, cần bước 9–10)
 python -m src.stream_demo --verify                 # phát lại toàn bộ, so từng block với bước 12 (~30 giây)
 python -m unittest discover -s tests               # kiểm thử
+python -m src.bgl_prepare --config configs/config_bgl.yaml       # BƯỚC 16a (~2 phút, parse BGL.log)
+python -m src.bgl_compare --config configs/config_bgl.yaml       # BƯỚC 16b (~6 phút, 5 seed × 2 cách gom)
+python -m src.feedback_novelty --config configs/config_bgl.yaml  # BƯỚC 17 (~20 phút; cần bước 16a và bước 8a của HDFS)
 ```
 
-Hoặc chạy bước 1–15 và phân tích lỗi liên tiếp: `bash scripts/run_pipeline.sh`.
+Hoặc chạy bước 1–15 và phân tích lỗi liên tiếp: `bash scripts/run_pipeline.sh` (có `data/raw/BGL/BGL.log` thì chạy thêm bước 16–17).
 Đối chứng chia random: `bash scripts/run_pipeline.sh configs/config_random.yaml` (kết quả ở
 `data/processed/splits_random/`, `outputs/models/random/`, `outputs/results/random/`).
 
@@ -406,7 +427,7 @@ train (c chọn trên tune; trước đây khóa c = 0) và Markov cùng phép t
 - Chia thời gian, tập eval: cảnh báo giả 88 → 60 mỗi giờ so với DeepLog xếp hạng, sót 2 / 14.027 bất thường.
 - Cấu hình duy nhất DeepLog hơn luật hiếm là chia ngẫu nhiên, nhưng ở đó 3.015 / 5.582 session train bắt đầu sau giờ 26, tức mạng
   đã thấy tương lai: kết quả này chỉ để tham khảo, KHÔNG phải bằng chứng cho phát hiện theo luồng.
-- Hiệu F1 holdout (chia thời gian) giữa DeepLog độ bất ngờ và hai luật cũ: −0,016, khoảng tin cậy 95% [−0,19; 0,09] khi lấy mẫu lại
+- Hiệu F1 holdout (chia thời gian) giữa DeepLog độ bất ngờ và hai luật cũ: −0,021, khoảng tin cậy 95% [−0,19; 0,09] khi lấy mẫu lại
   theo giờ (11 giờ, báo nhầm dồn vào giờ 31). Không kết luận được bên nào hơn.
 - So với luật hiếm: bằng ở 3 cấu hình, hơn ở chia ngẫu nhiên. Bản chất HDFS_v1 là phần lớn bất thường chứa một loại sự kiện hiếm,
   nên phép đếm đơn giản đã rất mạnh.
@@ -432,12 +453,102 @@ tham khảo, lý do như trên):
   trạng thái block theo khoảng lặng (block lặng tới 14,9 giờ, cắt ở 12 giờ làm sai 7.720 block).
 - Demo dùng cách chấm mới: `python -m src.stream_demo --score mixed ...`; trùng offline ở 569.276 block.
 
+**Bộ log thứ hai: BGL (bước 16)** — `outputs/results/bgl/bgl_compare.{csv,json}`. Câu hỏi: trần F1 ~0,93 ở HDFS (báo nhầm dồn vào
+phiên chứa sự kiện hiếm lúc train) là của riêng HDFS hay của cách làm? Giao thức và tiêu chí kết luận chốt trong docstring
+`src/bgl_compare.py` trước khi chạy. BGL: 4.747.963 dòng trong 215 ngày, 7,34% dòng bất thường, 397 mẫu Drain3 (mã mẫu gán theo
+thứ tự thời gian). Chuỗi gom theo hai cách: 100 dòng liên tiếp của toàn hệ thống ("toàn hệ thống") và phiên của một midplane
+("midplane"). Chia theo thời điểm kết thúc chuỗi: 40% đầu để train (chỉ chuỗi Normal), 10% tune, 50% eval. DeepLog: 5 seed,
+siêu tham số như HDFS, điểm = trung bình độ bất ngờ trộn tần suất của 5 seed.
+
+| Phương pháp (eval) | Toàn hệ thống: AP | F1 | Midplane: AP | F1 |
+|---|---|---|---|---|
+| Luật hiếm (mẫu có trong ≤ 5 chuỗi train) | 0,142 | 0,248 | **0,292** | **0,451** |
+| Markov bậc 2 | 0,144 | 0,213 | 0,279 | 0,447 |
+| PCA | 0,185 | 0,238 | 0,219 | 0,391 |
+| Isolation Forest | **0,202** | 0,179 | 0,167 | 0,301 |
+| DeepLog độ bất ngờ trộn (5 seed) | 0,162 | 0,233 | 0,273 | 0,444 |
+
+- Hiệu AP DeepLog − luật hiếm, khoảng tin cậy 95% lấy mẫu lại theo ngày: toàn hệ thống +0,021 [−0,029; 0,076] (không phân thắng
+  bại); midplane −0,017 [−0,026; −0,011] (DeepLog kém hơn một chút). Cách xếp hạng top-g của DeepLog cho đúng thứ tự của luật hiếm.
+- Báo nhầm: 97–100% báo nhầm của luật hiếm, Markov và DeepLog nằm ở chuỗi Normal chứa mẫu hiếm lúc train. Ở tập eval, 68% (toàn
+  hệ thống) và 53% (midplane) chuỗi Normal có mẫu như vậy; chỉ 5 mẫu (ví dụ `iar <HEX> dear <HEX>`, "ddr error(s) detected and
+  corrected", "ciod: generated core files") phủ 71–75% số chuỗi đó. Đây là cùng lớp lỗi với HDFS: "chưa thấy lúc train" bị coi
+  là bất thường.
+- Theo tiêu chí chốt trước: kết luận (b) "trần là của cách làm" đạt ở midplane; toàn hệ thống không phân thắng bại. Tập tune
+  của cách toàn hệ thống chỉ có 0,8% bất thường nên ngưỡng chọn trên đó kém tin cậy (F1 nếu biết trước ngưỡng tốt nhất: 0,295).
+- Huấn luyện trên MPS không hoàn toàn tất định: chạy lại cùng code, AP DeepLog toàn hệ thống 0,159 → 0,162; các phương pháp khác
+  trùng khớp.
+- Độ nhạy theo eps (tỉ lệ trộn tần suất, khoá 0,1 ở bước này): với eps từ 0 đến 0,5 chọn ngưỡng trên tune, F1 eval của DeepLog
+  chỉ đổi trong 0,232–0,238 (toàn hệ thống) và 0,441–0,443 (midplane), nên kết luận không phụ thuộc eps.
+
+**Hỏi người vận hành khi gặp mẫu log mới (bước 17)** — `outputs/results/bgl/feedback_novelty.{csv,json}`. Lớp lỗi chung của
+HDFS và BGL là "chưa thấy lúc train" bị coi là bất thường, kể cả khi đó chỉ là log mới lành tính. Cơ chế: khi một lý do cảnh báo
+xuất hiện lần đầu, hỏi người vận hành "lành hay xấu?" một lần; câu trả lời đến sau một độ trễ (1 giờ, 24 giờ, 7 ngày), trong lúc
+chờ vẫn báo. Lý do "lành" được bỏ qua về sau. Khoá câu hỏi: "mẫu" (từng mẫu log), "bộ mẫu" (tập mẫu trong chuỗi), "số đếm" (hỏi
+theo chuỗi, đối chứng). Cả ba phương pháp (luật hiếm, Markov bậc 2, DeepLog 5 seed) dùng cùng cơ chế; Markov và DeepLog cùng
+phép trộn tần suất, eps và ngưỡng chọn trên phần tune. Giao thức và tiêu chí chốt trong docstring trước khi chạy.
+
+F1 trên eval, trễ trả lời 24 giờ, khoá chính (BGL: "mẫu"; HDFS: "bộ mẫu"); trong ngoặc là số câu hỏi trong phần eval:
+
+| Phương pháp | BGL midplane | BGL toàn hệ thống | HDFS |
+|---|---|---|---|
+| Luật hiếm, không hỏi | 0,450 | 0,210 | 0,928 |
+| Luật hiếm + hỏi | **0,824** (149) | **0,466** (258) | 0,927 (50) |
+| Markov bậc 2 + hỏi | **0,824** (152) | 0,414 (148) | 0,927 (50) |
+| DeepLog 5 seed + hỏi | 0,823 (178) | 0,388 (167) | 0,927 (50) |
+| DeepLog 1 model + hỏi (TB ± độ lệch 5 seed) | 0,808 ± 0,019 | 0,420 ± 0,021 | 0,927 ± 0,001 |
+
+- Cơ chế có ích ở BGL (tiêu chí (i) đạt): hiệu F1 có hỏi − không hỏi của luật hiếm +0,38 [0,23; 0,53] (midplane) và +0,27
+  [0,10; 0,62] (toàn hệ thống), khoảng tin cậy 95% lấy mẫu lại theo ngày. Trễ 1 giờ: 0,890 / 0,570; trễ 7 ngày: 0,740 / 0,403.
+- Học sâu không có giá trị thêm (tiêu chí (ii) không đạt): midplane DeepLog − luật hiếm −0,001 [−0,002; 0,000]; toàn hệ thống
+  −0,081 [−0,155; −0,043]; HDFS ba phương pháp cho cùng một bộ cảnh báo. Eps chọn trên tune của DeepLog là 0,5 ở cả ba bộ, tức
+  điểm tốt nhất là điểm nghiêng hẳn về tần suất chung của mẫu.
+- HDFS là phép thử ngược: phần lớn bất thường HDFS mang mẫu hiếm, nên hỏi theo bộ mẫu không giúp (0,927 so với 0,928). Hỏi theo
+  chuỗi (khoá "số đếm") với trễ 1 giờ đạt 0,981 nhưng hỏi 206 lần trong eval.
+- Rủi ro: danh sách "lành" làm bỏ sót bất thường dùng chung mẫu (luật hiếm, khoá "mẫu", trễ 24 giờ: bỏ sót 22 → 59 ở midplane,
+  27 → 103 ở toàn hệ thống). Nhãn trả lời ở BGL khoá "mẫu" lấy từ nhãn của chính các dòng mang mẫu, mà nhãn BGL gần như quyết
+  định theo mẫu, nên con số BGL là cận trên.
+- Sửa sau khi chạy (01/12, công khai): bản 25/11 khoá eps = 0,1 cho DeepLog, Markov không trộn, và ngưỡng chọn trên lưới phân
+  vị điểm train. Ở HDFS (train chỉ phủ 9 phút đầu) ngưỡng tốt nằm ngoài lưới, nên Markov chỉ đạt 0,073 và DeepLog 0,753 khi
+  không hỏi. Bản hiện tại chọn eps trên tune và tính ngưỡng tốt nhất chính xác trên tune; kết quả với lưới cũ vẫn ghi trong cột
+  `grid = train`. Ở cấu hình chính (trễ 24 giờ, khoá "mẫu"), số liệu BGL thay đổi không quá 0,002 và kết luận không đổi.
+
+**Gộp cảnh báo trong lúc chờ trả lời (bước 17, bổ sung 01/12)** — cột `hold` trong cùng file kết quả. Chẩn đoán chỉ trên tune và
+nửa đầu eval: ở BGL toàn hệ thống, 1.203/1.224 báo nhầm của luật hiếm có hỏi (trễ 24 giờ) là chuỗi chỉ mang lý do *đang chờ* trả lời.
+Một mẫu mới đến thành loạt, mỗi cửa sổ 100 dòng trong lúc chờ lại báo thêm một lần cho cùng nguyên nhân. Đây là lỗi của cơ chế cảnh
+báo, không của mô hình, nên cách sửa áp cho mọi phương pháp: chuỗi mà mọi lý do chưa "lành" đều đang chờ thì không báo lại mà gộp
+vào cảnh báo đã gửi; câu trả lời "xấu" thì báo chuỗi đó (muộn), "lành" thì bỏ. Lý do mới hoặc đã biết "xấu" vẫn báo ngay, nên mỗi
+nguyên nhân vẫn được báo ở lần đầu. Không thêm câu hỏi, không dùng thêm nhãn. Tiêu chí (iii) chốt trước khi chạy: nửa sau eval
+(chưa dùng để chẩn đoán) là phần kiểm tra cuối.
+
+| F1, trễ 24 giờ, khoá chính | BGL midplane | BGL toàn hệ thống | HDFS |
+|---|---|---|---|
+| Luật hiếm + hỏi | 0,824 | 0,466 | 0,927 |
+| Luật hiếm + hỏi + gộp | **0,994** | **0,960** | 0,928 |
+| Markov bậc 2 + hỏi + gộp | **0,996** | 0,867 | 0,928 |
+| DeepLog 5 seed + hỏi + gộp | **0,996** | 0,876 | 0,928 |
+| DeepLog 1 model + hỏi + gộp (TB ± độ lệch) | 0,996 ± 0,000 | 0,906 ± 0,032 | 0,928 ± 0,000 |
+| Luật hiếm, nửa kiểm tra cuối: không gộp → gộp | 0,734 → 0,994 | 0,367 → 0,958 | 0,874 → 0,890 |
+
+- Tiêu chí (iii) đạt: gộp − không gộp trên nửa kiểm tra cuối, BGL toàn hệ thống: luật hiếm +0,58 [0,06; 0,79], Markov +0,48
+  [0,03; 0,65], DeepLog +0,54 [0,10; 0,70]; midplane +0,25 [0,03; 0,56] cả ba phương pháp; HDFS +0,015 [0,006; 0,024].
+- Khi gộp, F1 không còn phụ thuộc độ trễ trả lời (BGL toàn hệ thống 0,960 ở cả 1 giờ, 24 giờ, 7 ngày; midplane 0,994). Độ trễ
+  chuyển thành báo muộn: trễ 24 giờ thì 2% (midplane) và 5% (toàn hệ thống) chuỗi bất thường được báo muộn, trung vị 23 giờ;
+  trễ 7 ngày thì 18–22%, trung vị 66–103 giờ.
+- Tiêu chí (ii) vẫn không đạt: BGL toàn hệ thống DeepLog − luật hiếm −0,084 [−0,106; −0,066]; midplane +0,002 [0,001; 0,003]
+  nhưng hỏi 169 lần so với 149.
+- Giới hạn: số BGL gần 1 là cận trên, vì nhãn BGL gần như quyết định theo mẫu, nên một câu trả lời cho một mẫu gần như là nhãn của
+  mọi lần mẫu đó xuất hiện. Lỗi còn lại chủ yếu là bỏ sót mẫu có sẵn lúc train (`machine check`). Ở HDFS, gộp đổi 231 báo nhầm
+  lấy 187 bỏ sót (khoá "bộ mẫu" dùng chung cho phiên lành và xấu); hỏi theo chuỗi (khoá "số đếm") kèm gộp đạt 0,999 với 206 câu
+  hỏi trong eval, 12% bất thường báo muộn ở trễ 1 giờ.
+
 **Bảng kết quả sinh tự động** — `python -m src.report_tables` đọc kết quả của mọi seed, ensemble, hai cách chia, hai cách
 tune và ba cấu hình độ phủ, rồi ghi `outputs/report_tables/` (`tables.md`, `f1_same_training.csv`,
 `operating_all_selected.csv`, ...). Biến thể và ngưỡng chỉ được chọn trên tập tune; script dừng nếu thiếu seed, cách tune
 hoặc chỉ số. `python -m src.audit_results` kiểm tra nguồn gốc (mục `meta`) của các file kết quả và chuyển file không xác
-minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 29 kiểm thử cho các bước chọn ngưỡng,
-ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian và bộ phát hiện theo luồng.
+minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 35 kiểm thử cho các bước chọn ngưỡng,
+ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian, bộ phát hiện theo luồng và mô phỏng hỏi người
+vận hành (bước 17).
 
 ## 6. Kế hoạch
 
@@ -448,4 +559,5 @@ ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ p
 | 3 | Cài đặt và train DeepLog, chọn g và ngưỡng của mọi phương pháp trên tập tune, phân tích lỗi (đã xong) |
 | 4 | Độ ổn định theo seed; xử lý các điểm mù của DeepLog tìm được ở phân tích lỗi; đánh giá theo số cảnh báo giả mỗi giờ, độ trễ phát hiện, drift; đối chứng chia random (đã xong) |
 | 5 | Phát hiện theo luồng: quy tắc không dùng sự kiện tương lai, demo, chọn ngưỡng có tính độ trễ, cách chấm độ bất ngờ trộn tần suất, phản hồi người vận hành, đối chứng không học sâu (đã xong) |
-| 6 trở đi | Bộ log khó hơn (BGL, Thunderbird) để đo giá trị học sâu khi phép đếm không đủ; giảm cảnh báo giả của DeepLog và hiệu chỉnh ngưỡng định kỳ; phân tích ghép model khi train 2 giờ đầu; mô hình Transformer |
+| 6 | Bộ log thứ hai (BGL): DeepLog so với phép đếm và Markov theo cùng giao thức; hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS (đã xong) |
+| 7 trở đi | Gộp cảnh báo cho bộ phát hiện theo luồng của HDFS (bước 15 cùng lớp lỗi); khi nào học sâu đáng dùng: cài lỗi thứ tự và phụ thuộc xa vào phiên Normal (chỉ dùng mẫu đã biết), so DeepLog với Markov, PCA, luật hiếm; hiệu chỉnh ngưỡng định kỳ; phân tích ghép model khi train 2 giờ đầu |
