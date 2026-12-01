@@ -17,3 +17,6 @@ bgl:
 model: {window_size: 10, embedding_dim: 32, hidden_size: 64, num_layers: 2}
 train: {batch_size: 512, lr: 0.001, device: auto}
 robustness: {seeds: [42, 1, 2, 3, 4]}
+feedback:
+  mix_eps: [0, 0.001, 0.01, 0.05, 0.1, 0.2, 0.5]   # bước 17: tỉ lệ trộn tần suất, chọn trên phần tune cho Markov và DeepLog
+  hold_pending: [false, true]   # bước 17 bổ sung 01/12: giữ chuỗi chỉ mang lý do đang chờ trả lời (xem simulate)
