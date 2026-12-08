@@ -120,7 +120,7 @@ def main() -> None:
     window, mode = cfg["model"]["window_size"], scfg["tune_mode"]
     offline = load_json(out_dir / "offline.json")
     reference = pd.read_pickle(out_dir / "offline_alerts.pkl")
-    test, is_tune, _ = load_test_with_tune_mask(paths["splits_dir"], sel, mode)
+    test, is_tune, is_eval, _ = load_test_with_tune_mask(cfg, mode)
     df = test.merge(pd.read_pickle(paths["block_context"])[["BlockId", "EventTimes"]], on="BlockId", how="left")
     if not (df["BlockId"].to_numpy() == reference["BlockId"].to_numpy()).all():
         raise ValueError("offline_alerts.pkl không cùng tập block với test.pkl hiện tại — chạy lại bước 12")
@@ -133,7 +133,7 @@ def main() -> None:
     t_kth = np.array([time_to_kth(s, t, replica, offline["profile"]["replica_count"])
                       for s, t in zip(df["EventSequence"], df["EventTimes"])])
     cut = offline["strict_start_hour"] * 3600
-    subsets = {"eval": (~is_tune, offline["subsets"][f"{mode}/eval"]["hours"])}
+    subsets = {"eval": (is_eval, offline["subsets"][f"{mode}/eval"]["hours"])}
     if f"{mode}/strict" in offline["subsets"]:
         subsets["strict"] = (t0 > cut, offline["subsets"][f"{mode}/strict"]["hours"])
 

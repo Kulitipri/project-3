@@ -109,7 +109,7 @@ streaming:                   # bước 12-13: phát hiện theo luồng
   label_delays_sec: [3600, 21600, 86400]   # nhãn của block bị báo về sau khi phiên kết thúc + delay (số đầu dùng cho demo)
   holdout_hour: 26                 # bước 15: phiên bắt đầu sau giờ này chỉ dùng để chốt, không dùng để phát triển
   rare_fractions: [0, 0.0002, 0.0005, 0.001, 0.002, 0.005, 0.01]   # 'hiếm' = có trong <= tỉ lệ này số session train
-  mix_eps: [0, 0.001, 0.01, 0.05, 0.1, 0.2]
+  mix_eps: [0, 0.001, 0.01, 0.05, 0.1, 0.2, 0.5]   # 0,5 thêm 08/12: eps chọn chạm biên 0,2 ở cấu hình chính
   surprisal_grid: [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 11, 12, 13, 14]
   markov_orders: [2, 3, 5]
   feedback_k: 20

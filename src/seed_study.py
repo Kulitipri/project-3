@@ -111,8 +111,7 @@ def collect(seed: int, tune_mode: str, results_dir: Path) -> list[dict]:
     for method, by_fit in selection["by_fit_on"].items():
         for fit_on, choice in by_fit.items():
             rows.append({"seed": seed, "tune_mode": tune_mode, "method": f"{method}/{fit_on}",
-                         **{key: (choice["eval"]["fp"] / (load_json(results_dir / "hybrid_detection.json")["stream_hours"]
-                                   * (1 - selection["tune_ratio"]))) if key == "fp_per_hour"
+                         **{key: (choice["eval"]["fp"] / load_json(results_dir / "hybrid_detection.json")["eval_hours"]) if key == "fp_per_hour"
                             else choice["eval"].get(key) for key in METRICS}})
     return rows
 

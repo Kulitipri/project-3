@@ -30,6 +30,7 @@ from src.hybrid_detect import learn_normal_profile, ops_metrics, select_on_tune,
 from src.model import DeepLogEnsemble
 from src.model_selection import load_test_with_tune_mask
 from src.stream_offline import completion_times, shortest_equivalent
+from src.time_split import subset_hours
 from src.utils import ensure_dir, get_logger, load_json, run_metadata, save_json
 
 logger = get_logger(__name__)
@@ -54,7 +55,7 @@ class Stream:
         train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
         replica = load_json(paths["event_index"])[hcfg["replica_event"]]
         profile = learn_normal_profile(train.merge(context, on="BlockId"), replica)
-        test, self.is_tune, _ = load_test_with_tune_mask(paths["splits_dir"], cfg["select"], cfg["streaming"]["tune_mode"])
+        test, self.is_tune, self.is_eval, _ = load_test_with_tune_mask(cfg, cfg["streaming"]["tune_mode"])
         df = test.merge(context[["BlockId", "EventTimes"]], on="BlockId", how="left")
         self.seqs, self.times, self.y = df["EventSequence"].tolist(), df["EventTimes"].tolist(), df["Label"].to_numpy()
         self.n = len(df)
@@ -325,11 +326,9 @@ def main() -> None:
     cfg.setdefault("streaming", load_config(args.base_config)["streaming"])
     s = Stream(cfg)
     hold = s.t0 > cfg["streaming"]["holdout_hour"] * 3600
-    span = (s.t_end.max() - s.t0.min()) / 3600
-    subsets = {"eval": (~s.is_tune, span * (1 - cfg["select"]["tune_ratio"])),
-               "develop": (~s.is_tune & ~hold, max(cfg["streaming"]["holdout_hour"] - s.t0[~s.is_tune].min() / 3600, 1e-9)),
-               "holdout": (hold, (s.stream_end / 3600 - cfg["streaming"]["holdout_hour"]))}
-    subsets = {k: v for k, v in subsets.items() if v[0].any()}  # log ngắn hơn holdout_hour: không có holdout
+    masks = {"eval": s.is_eval, "develop": s.is_eval & ~hold, "holdout": s.is_eval & hold}
+    # log ngắn hơn holdout_hour: không có holdout. Số giờ = khung thời gian thực của từng tập (src/time_split.py)
+    subsets = {k: (m, subset_hours(s.t0, m)) for k, m in masks.items() if m.any()}
     logger.info("%s", {k: (int(m.sum()), int(s.y[m].sum())) for k, (m, _) in subsets.items()})
     device = torch.device("cpu")
     models, _ = load_seed_models(cfg, device)

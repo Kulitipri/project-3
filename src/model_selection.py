@@ -5,7 +5,9 @@ Tập test (đã sắp theo StartTime) được tách làm 2:
   - tune : tune_ratio session — có nhãn, chỉ dùng để chấm điểm và chọn phương án
            tune_mode = "earliest": lấy các session BẮT ĐẦU SỚM NHẤT (xử lý toàn phiên offline)
            tune_mode = "random"  : lấy ngẫu nhiên trong toàn bộ test (đại diện hơn khi phân bố đổi theo thời gian)
-  - eval : phần còn lại — mỗi phương án đã chọn chỉ chạy trên đây ĐÚNG MỘT LẦN, số liệu này đưa vào báo cáo
+  - eval : phần còn lại — mỗi phương án đã chọn chỉ chạy trên đây ĐÚNG MỘT LẦN, số liệu này đưa vào báo cáo.
+           Sửa 08/12/2026: ở tune_mode earliest, eval chỉ gồm phiên bắt đầu SAU KHI mọi phiên train/val/tune kết thúc
+           (giờ 14,37); trước đó eval bắt đầu ngay sau tune (giờ 3,57) trong khi phiên tune còn chạy tới giờ 14,37.
 Nếu chọn phương án bằng F1 trên chính tập test thì con số báo cáo bị thổi phồng (chỉnh theo nhãn test).
 
 Mọi phương pháp cho ra một ĐIỂM bất thường liên tục cho từng session:
@@ -48,6 +50,7 @@ from src.config import load_config
 from src.deeplog_scores import load_ranks_source
 from src.evaluate import (compute_metrics, recall_by_group, recall_by_unseen, unseen_event_mask,
                           save_results, score_metrics, structural_anomaly_mask)
+from src.time_split import describe, session_times, split_masks
 from src.utils import get_logger, load_json, run_metadata
 
 logger = get_logger(__name__)
@@ -138,22 +141,27 @@ def deeplog_session_scores(results_dir, test: pd.DataFrame) -> np.ndarray | None
     return np.array([r.max() if len(r) else 0 for r in ranks], dtype=np.float64)
 
 
-def load_test_with_tune_mask(splits_dir, sel: dict, tune_mode: str | None = None) -> tuple[pd.DataFrame, np.ndarray, str]:
+def load_test_with_tune_mask(cfg: dict, tune_mode: str | None = None) -> tuple[pd.DataFrame, np.ndarray, np.ndarray, str]:
     """
-    Đọc test.pkl (sắp theo StartTime) và tạo mặt nạ is_tune theo select.tune_ratio / tune_mode / tune_seed.
+    Đọc test.pkl (sắp theo StartTime), tạo mặt nạ tune và eval theo select.tune_ratio / tune_mode / tune_seed.
 
-    Dùng chung cho model_selection.py và hybrid_detect.py để mọi phương pháp được chấm trên CÙNG tập eval.
-    Output: (test, is_tune, tune_mode)
+    Dùng chung cho mọi bước để mọi phương pháp được chọn và chấm trên CÙNG tập. Từ 08/12/2026: ở tune_mode earliest,
+    eval chỉ gồm phiên bắt đầu sau khi mọi phiên train/val/tune đã kết thúc (xem src/time_split.py); phiên vắt ngang
+    mốc không thuộc tune lẫn eval. KHÔNG dùng ~is_tune làm eval.
+    Output: (test, is_tune, is_eval, tune_mode)
     """
-    test = pd.read_pickle(splits_dir / "test.pkl").sort_values("StartTime", kind="stable").reset_index(drop=True)
+    paths, sel = cfg["paths"], cfg["select"]
+    test = pd.read_pickle(paths["splits_dir"] / "test.pkl").sort_values("StartTime", kind="stable").reset_index(drop=True)
     tune_mode = tune_mode or sel["tune_mode"]
-    n_tune = round(len(test) * sel["tune_ratio"])
-    if tune_mode == "earliest":
-        is_tune = np.arange(len(test)) < n_tune
-    else:
-        is_tune = np.zeros(len(test), dtype=bool)
-        is_tune[np.random.default_rng(sel["tune_seed"]).choice(len(test), n_tune, replace=False)] = True
-    return test, is_tune, tune_mode
+    t0, t_end = session_times(paths["block_context"], test.BlockId)
+    learn_end = None
+    if cfg["split"]["strategy"] == "chronological":
+        learn = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
+        learn_end = float(session_times(paths["block_context"], learn.BlockId)[1].max())
+    is_tune, is_eval, lock = split_masks(t0, t_end, round(len(test) * sel["tune_ratio"]), tune_mode, sel["tune_seed"], learn_end)
+    test.attrs["split"] = describe(t0, t_end, test.Label.to_numpy(), is_tune, is_eval, lock)  # ghi vào JSON kết quả
+    logger.info("tune_mode=%s | %s", tune_mode, test.attrs["split"])
+    return test, is_tune, is_eval, tune_mode
 
 
 def main() -> None:
@@ -168,15 +176,15 @@ def main() -> None:
     num_keys = len(load_json(paths["event_index"])) + 1
 
     splits = {name: pd.read_pickle(paths["splits_dir"] / f"{name}.pkl") for name in ("train", "val")}
-    test, is_tune, tune_mode = load_test_with_tune_mask(paths["splits_dir"], sel, args.tune_mode)
+    test, is_tune, is_eval, tune_mode = load_test_with_tune_mask(cfg, args.tune_mode)
 
     train_seqs = splits["train"]["EventSequence"].tolist() + splits["val"]["EventSequence"].tolist()
     X_test = build_count_matrix(test["EventSequence"].tolist(), num_keys)
-    X = {"train_normal": build_count_matrix(train_seqs, num_keys), "tune": X_test[is_tune], "eval": X_test[~is_tune]}
-    y = {"tune": test["Label"].to_numpy()[is_tune], "eval": test["Label"].to_numpy()[~is_tune]}
+    X = {"train_normal": build_count_matrix(train_seqs, num_keys), "tune": X_test[is_tune], "eval": X_test[is_eval]}
+    y = {"tune": test["Label"].to_numpy()[is_tune], "eval": test["Label"].to_numpy()[is_eval]}
     sizes = {name: {"total": int(len(labels)), "anomaly": int(labels.sum())} for name, labels in y.items()}
-    y["eval_structural"] = structural_anomaly_mask(test["EventSequence"][~is_tune].tolist(), pd.read_pickle(paths["sessions"]))
-    y["eval_unseen"] = unseen_event_mask(test["EventSequence"][~is_tune], splits["train"]["EventSequence"])
+    y["eval_structural"] = structural_anomaly_mask(test["EventSequence"][is_eval].tolist(), pd.read_pickle(paths["sessions"]))
+    y["eval_unseen"] = unseen_event_mask(test["EventSequence"][is_eval], splits["train"]["EventSequence"])
     logger.info("tune_mode=%s | tập tune / eval: %s", tune_mode, sizes)
 
     grids = {
@@ -195,7 +203,7 @@ def main() -> None:
     if deeplog_scores is None:
         logger.warning("Không thấy deeplog_ranks.pkl trong %s — chạy deeplog_scores.py trước", paths["results_dir"])
     else:
-        choice = choose_and_evaluate({}, deeplog_scores[is_tune], deeplog_scores[~is_tune], y)
+        choice = choose_and_evaluate({}, deeplog_scores[is_tune], deeplog_scores[is_eval], y)
         choice["params"] = {"top_g": int(choice["threshold"]) - 1}  # max rank >= ngưỡng ⇔ max rank > g
         candidates["deeplog"] = [choice]
 
@@ -203,7 +211,7 @@ def main() -> None:
         return max(choices, key=lambda c: c["tune_f1"])  # max() giữ phương án gặp trước khi bằng điểm
 
     summary = {"meta": run_metadata(cfg), "deeplog_source": deeplog_source,
-               "tune_mode": tune_mode, "tune_ratio": sel["tune_ratio"], "sizes": sizes,
+               "tune_mode": tune_mode, "tune_ratio": sel["tune_ratio"], "sizes": sizes, "split": test.attrs["split"],
                **{method: pick(choices) for method, choices in candidates.items()},
                "by_fit_on": {method: {fit_on: pick([c for c in candidates[method] if c["params"]["fit_on"] == fit_on])
                                       for fit_on in sel["fit_on"]} for method in grids}}

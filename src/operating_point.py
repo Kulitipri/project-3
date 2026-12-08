@@ -38,6 +38,7 @@ from src.deeplog_scores import RANKS_FILE, load_ranks_source
 from src.hybrid_detect import learn_normal_profile, time_to_kth, unseen_alert_times
 from src.evaluate import compute_metrics, recall_by_unseen, unseen_event_mask
 from src.model_selection import load_test_with_tune_mask, run_config
+from src.time_split import subset_hours
 from src.utils import get_logger, load_json, run_metadata, save_json
 
 logger = get_logger(__name__)
@@ -86,7 +87,7 @@ def prepare(cfg: dict, tune_mode: str, ranks_dir: Path) -> dict:
     replica_event = load_json(paths["event_index"])[hcfg["replica_event"]]
     context = pd.read_pickle(paths["block_context"])
     train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
-    test, is_tune, tune_mode = load_test_with_tune_mask(paths["splits_dir"], sel, tune_mode)
+    test, is_tune, is_eval, tune_mode = load_test_with_tune_mask(cfg, tune_mode)
     df = test.merge(context, on="BlockId", how="left").merge(pd.read_pickle(ranks_dir / RANKS_FILE), on="BlockId", how="left")
     assert len(df) == len(test) and df["EventTimes"].notna().all() and df["Ranks"].notna().all()
 
@@ -99,17 +100,16 @@ def prepare(cfg: dict, tune_mode: str, ranks_dir: Path) -> dict:
     stream_end = t_end.max()
     rules = {m: unseen | ((t_kth > deadline * m) & (t0 + deadline * m <= stream_end)) for m in hcfg["deadline_margins"]}
 
-    span_hours = (t_end.max() - t0.min()) / 3600
     num_keys = len(load_json(paths["event_index"])) + 1
     X_test = build_count_matrix(test["EventSequence"].tolist(), num_keys)
     train_seqs = train["EventSequence"].tolist()
     return {
-        "tune_mode": tune_mode, "y": test["Label"].to_numpy(), "is_tune": is_tune,
+        "tune_mode": tune_mode, "y": test["Label"].to_numpy(), "is_tune": is_tune, "is_eval": is_eval, "split": test.attrs["split"],
         "max_rank": df["Ranks"].map(lambda r: int(r.max()) if len(r) else 0).to_numpy(dtype=float),
         "rules": rules, "g_values": list(range(1, hcfg["max_top_g"] + 1)),
         "unseen": unseen_event_mask(test["EventSequence"], pd.read_pickle(paths["splits_dir"] / "train.pkl")["EventSequence"]),
-        "tune_hours": span_hours * sel["tune_ratio"], "eval_hours": span_hours * (1 - sel["tune_ratio"]),
-        "X": {"train_normal": build_count_matrix(train_seqs, num_keys), "tune": X_test[is_tune], "eval": X_test[~is_tune]},
+        "tune_hours": subset_hours(t0, is_tune), "eval_hours": subset_hours(t0, is_eval),
+        "X": {"train_normal": build_count_matrix(train_seqs, num_keys), "tune": X_test[is_tune], "eval": X_test[is_eval]},
     }
 
 
@@ -130,8 +130,8 @@ def baseline_scores(cfg: dict, X: dict, methods=None) -> dict:
 
 def evaluate_budgets(cfg: dict, data: dict, baselines: dict) -> pd.DataFrame:
     """Một dòng cho mỗi ngân sách × phương pháp: tham số chọn trên tune + kết quả trên eval."""
-    y, tune = data["y"], data["is_tune"]
-    y_tune, y_eval = y[tune], y[~tune]
+    y, tune, ev = data["y"], data["is_tune"], data["is_eval"]
+    y_tune, y_eval = y[tune], y[ev]
     rows = []
     variant_rows = []
     for budget in cfg["operating"]["budgets_fp_per_hour"]:
@@ -140,10 +140,10 @@ def evaluate_budgets(cfg: dict, data: dict, baselines: dict) -> pd.DataFrame:
         def add(method, params, pred_eval):
             rows.append({"budget_fp_per_hour": budget, "method": method, "params": str(params),
                          **eval_row(y_eval, pred_eval, data["eval_hours"], budget),
-                         **recall_by_unseen(y_eval, pred_eval, data["unseen"][~tune])})
+                         **recall_by_unseen(y_eval, pred_eval, data["unseen"][ev])})
 
         thr, _, _ = threshold_under_budget(y_tune, data["max_rank"][tune], max_fp)
-        add("deeplog", {"top_g": None if np.isinf(thr) else int(thr) - 1}, (data["max_rank"][~tune] >= thr).astype(int))
+        add("deeplog", {"top_g": None if np.isinf(thr) else int(thr) - 1}, (data["max_rank"][ev] >= thr).astype(int))
 
         for method, choices in baselines.items():
             for params, s_tune, s_eval in choices:
@@ -152,7 +152,7 @@ def evaluate_budgets(cfg: dict, data: dict, baselines: dict) -> pd.DataFrame:
                 variant_rows.append({'budget_fp_per_hour': budget, 'method': method, **params,
                                      'threshold': threshold, 'tune_tp': tune_tp, 'tune_fp': tune_fp,
                                      **eval_row(y_eval, pred_eval, data['eval_hours'], budget),
-                                     **recall_by_unseen(y_eval, pred_eval, data['unseen'][~tune])})
+                                     **recall_by_unseen(y_eval, pred_eval, data['unseen'][ev])})
             for fit_on in [None, *cfg["select"]["fit_on"]]:
                 best = max(((threshold_under_budget(y_tune, s_tune, max_fp), params, s_eval)
                             for params, s_tune, s_eval in choices if fit_on is None or params["fit_on"] == fit_on),
@@ -162,14 +162,14 @@ def evaluate_budgets(cfg: dict, data: dict, baselines: dict) -> pd.DataFrame:
 
         rules = data["rules"]
         m = pick_under_budget({m: r[tune].astype(int) for m, r in rules.items()}, y_tune, max_fp)
-        add("rules", {"deadline_margin": m}, rules[m][~tune].astype(int) if m is not None else np.zeros(len(y_eval), int))
+        add("rules", {"deadline_margin": m}, rules[m][ev].astype(int) if m is not None else np.zeros(len(y_eval), int))
 
         # g = None: tắt tầng DeepLog (chỉ còn luật) — với ngân sách nhỏ, DeepLog ở g lớn nhất vẫn có thể vượt ngân sách
         hybrid = {(m, g): rules[m] | (data["max_rank"] > g) if g is not None else rules[m]
                   for m, g in itertools.product(rules, data["g_values"] + [None])}
         key = pick_under_budget({k: p[tune].astype(int) for k, p in hybrid.items()}, y_tune, max_fp)
         add("hybrid", {"deadline_margin": key[0], "top_g": key[1]} if key else None,
-            hybrid[key][~tune].astype(int) if key else np.zeros(len(y_eval), int))
+            hybrid[key][ev].astype(int) if key else np.zeros(len(y_eval), int))
     table = pd.DataFrame(rows)
     table.attrs['baseline_variants'] = variant_rows
     return table
@@ -203,7 +203,7 @@ def write_outputs(cfg, ranks_dir, data, baselines):
     table.to_csv(ranks_dir / f'operating_points_{mode}.csv', index=False)
     pd.DataFrame(table.attrs['baseline_variants']).to_csv(ranks_dir / f'operating_points_{mode}_grid.csv', index=False)
     save_json({'meta': run_metadata(cfg), 'deeplog_source': load_ranks_source(ranks_dir, cfg), 'tune_mode': mode,
-               'tune_hours': data['tune_hours'], 'eval_hours': data['eval_hours'], 'rows': table.to_dict('records')},
+               'tune_hours': data['tune_hours'], 'eval_hours': data['eval_hours'], 'split': data['split'], 'rows': table.to_dict('records')},
               ranks_dir / f'operating_points_{mode}.json')
     return table
 
@@ -230,7 +230,7 @@ def all_runs(cfg, resume=False):
             continue
         first = base / 'seeds' / f"seed{cfg['robustness']['seeds'][0]}" / mode
         data = prepare(cfg, mode, first)
-        test, _, _ = load_test_with_tune_mask(cfg['paths']['splits_dir'], cfg['select'], mode)
+        test = load_test_with_tune_mask(cfg, mode)[0]
         pca = baseline_scores(cfg, data['X'], methods=['pca'])
         ensemble_baselines = None
         for seed in cfg['robustness']['seeds']:

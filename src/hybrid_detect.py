@@ -18,7 +18,7 @@ Hybrid = unseen OR completion OR deeplog. Thời điểm cảnh báo = sớm nh�
 Chọn tham số (g, margin) trên tập tune, báo cáo trên tập eval — CÙNG cách chia với model_selection.py.
 
 Ngoài F1, báo cáo thêm các chỉ số vận hành:
-  - fp_per_hour  : số cảnh báo giả mỗi giờ (quy về toàn bộ luồng log) — gánh nặng cho người trực.
+  - fp_per_hour  : số cảnh báo giả mỗi giờ (số giờ = khung thời gian eval thực, src/time_split.subset_hours).
   - latency      : thời gian từ sự kiện đầu tiên của block tới lúc cảnh báo (chỉ tính TP).
                    Các phương pháp đếm sự kiện (PCA, IForest) phải chờ session kết thúc mới chấm được,
                    nên độ trễ của chúng = thời lượng session (end_of_session).
@@ -49,6 +49,7 @@ from src.config import load_config
 from src.deeplog_scores import load_ranks_source
 from src.evaluate import compute_metrics, save_results, recall_by_unseen, unseen_event_mask
 from src.model_selection import load_test_with_tune_mask
+from src.time_split import subset_hours
 from src.utils import get_logger, load_json, run_metadata
 
 logger = get_logger(__name__)
@@ -163,7 +164,7 @@ def main() -> None:
 
     context = pd.read_pickle(paths["block_context"])
     train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")]).merge(context, on="BlockId")
-    test, is_tune, tune_mode = load_test_with_tune_mask(paths["splits_dir"], sel)
+    test, is_tune, is_eval, tune_mode = load_test_with_tune_mask(cfg)
     df = test.merge(context, on="BlockId", how="left").merge(pd.read_pickle(results_dir / "deeplog_ranks.pkl"), on="BlockId", how="left")
     assert len(df) == len(test) and df["EventTimes"].notna().all() and df["Ranks"].notna().all()
     df["t0"] = df["EventTimes"].map(lambda t: t[0])
@@ -215,8 +216,8 @@ def main() -> None:
 
     # ---- đánh giá trên eval
     span_hours = (df["t_end"].max() - df["t0"].min()) / 3600
-    eval_hours = span_hours * (1 - sel["tune_ratio"])  # FP của eval quy về cả luồng log
-    ev = ~is_tune
+    eval_hours = subset_hours(t0, is_eval)  # số giờ luồng log mà eval đại diện (src/time_split.py)
+    ev = is_eval
     table = {name: ops_metrics(y[ev], alert[ev], t0[ev], eval_hours) for name, alert in detectors.items()}
     group_unseen = unseen_event_mask(df["EventSequence"], pd.read_pickle(paths["splits_dir"] / "train.pkl")["EventSequence"])
     for name, alert in detectors.items():
@@ -240,7 +241,8 @@ def main() -> None:
                           if len(np.unique(y[unalerted])) == 2 else None},
         "end_of_session_latency": {"median_sec": float(np.median(session_delay)),
                                    "p90_sec": float(np.percentile(session_delay, 90))},
-        "stream_hours": span_hours,
+        "stream_hours": span_hours, "eval_hours": eval_hours,
+        "split": test.attrs["split"],
     }
     ms_path = results_dir / f"model_selection_{tune_mode}.json"
     if ms_path.exists():
@@ -283,7 +285,7 @@ def main() -> None:
              **ops_metrics(y[ev], completion(m)[ev], t0[ev], eval_hours)} for m in margins]
     pd.DataFrame(rows).to_csv(results_dir / "hybrid_deadline.csv", index=False)
 
-    pd.DataFrame({"BlockId": df["BlockId"], "Label": y, "is_tune": is_tune, "t0": t0, "t_end": end_of_session,
+    pd.DataFrame({"BlockId": df["BlockId"], "Label": y, "is_tune": is_tune, "is_eval": is_eval, "t0": t0, "t_end": end_of_session,
                   "risk": risk, **{f"alert_{n}": a for n, a in detectors.items()}}).to_pickle(results_dir / "hybrid_alerts.pkl")
 
     logger.info("Kết quả trên tập eval (%d session, %d bất thường):", int(ev.sum()), int(y[ev].sum()))

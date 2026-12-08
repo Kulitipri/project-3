@@ -111,6 +111,7 @@ class ExperimentIntegrityTests(unittest.TestCase):
     def test_baseline_variants_are_selected_on_tune_under_budget(self):
         cfg = {'operating': {'budgets_fp_per_hour': [0]}, 'select': {'fit_on': ['train_normal', 'unlabeled_tune']}}
         data = {'y': np.array([0, 1, 0, 1]), 'is_tune': np.array([True, True, False, False]),
+                'is_eval': np.array([False, False, True, True]),
                 'max_rank': np.array([1, 2, 1, 2]), 'rules': {1: np.array([False, True, False, True])},
                 'g_values': [1, 2], 'tune_hours': 1, 'eval_hours': 1, 'unseen': np.array([False, True, False, True])}
         baselines = {'pca': [({'fit_on': 'train_normal'}, np.array([0., 1.]), np.array([1., 0.])),

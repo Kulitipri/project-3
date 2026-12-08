@@ -110,7 +110,7 @@ def plot_drift(drift: pd.DataFrame, out_path) -> None:
 
 def plot_latency(alerts: pd.DataFrame, out_path) -> None:
     """CDF độ trễ phát hiện (giây, thang log) cho các TP trên tập eval; PCA/IForest = chờ hết session."""
-    ev = alerts[~alerts["is_tune"] & (alerts["Label"] == 1)]
+    ev = alerts[alerts["is_eval"] & (alerts["Label"] == 1)]
     fig, ax = plt.subplots(figsize=(10, 4), facecolor=SURFACE)
     series = {name: ev[f"alert_{name}"] - ev["t0"] for name in ("deeplog", "rules", "hybrid")}
     series["end_of_session"] = ev["t_end"] - ev["t0"]

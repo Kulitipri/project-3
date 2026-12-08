@@ -143,7 +143,7 @@ def log_origin(cfg: dict) -> datetime:
 
 def load_test(cfg: dict) -> tuple[pd.DataFrame, np.ndarray]:
     paths, scfg = cfg["paths"], cfg["streaming"]
-    test, is_tune, _ = load_test_with_tune_mask(paths["splits_dir"], cfg["select"], scfg["tune_mode"])
+    test, is_tune, _, _ = load_test_with_tune_mask(cfg, scfg["tune_mode"])
     df = test.merge(pd.read_pickle(paths["block_context"])[["BlockId", "EventTimes"]], on="BlockId", how="left")
     return df, is_tune
 

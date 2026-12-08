@@ -11,6 +11,8 @@ Ba chỗ khác bước 8:
      (bootstrap theo cặp) thì lấy m nhỏ nhất, vì F1 không phản ánh độ trễ.
   3. Thêm tập đánh giá "strict": chỉ gồm session bắt đầu SAU khi mọi session train / val / tune đã kết thúc, tức
      model, luật và ngưỡng đều có sẵn trước khi session đầu tiên của tập này xuất hiện (chỉ có với tune earliest).
+     Từ 08/12/2026 tập "eval" của tune earliest cũng theo đúng mốc này (src/time_split.py), nên eval và strict trùng
+     nhau (chỉ khác phiên bắt đầu đúng tại mốc); strict được giữ để đối chiếu với báo cáo tuần 5.
 
 Input : splits/*.pkl, block_context.pkl, deeplog_ranks.pkl của từng seed và của ensemble (bước 9, 10)
 Output: outputs/results/stream/offline.json         — tham số + chỉ số theo nguồn × tune_mode × tập × bộ phát hiện
@@ -34,6 +36,7 @@ from src.hybrid_detect import (deeplog_alert_times, learn_normal_profile, ops_me
                                unseen_alert_times)
 from src.model_selection import load_test_with_tune_mask
 from src.seed_study import TUNE_MODES
+from src.time_split import subset_hours
 from src.utils import ensure_dir, get_logger, load_json, run_metadata, save_json
 
 logger = get_logger(__name__)
@@ -155,7 +158,7 @@ def main() -> None:
     profile = learn_normal_profile(train, replica_event)
     train_end = float(train["EventTimes"].map(lambda t: t[-1]).max())
 
-    base = load_test_with_tune_mask(paths["splits_dir"], sel)[0].merge(context, on="BlockId", how="left")
+    base = load_test_with_tune_mask(cfg)[0].merge(context, on="BlockId", how="left")
     t0 = base["EventTimes"].map(lambda t: t[0]).to_numpy(dtype=float)
     t_end = base["EventTimes"].map(lambda t: t[-1]).to_numpy(dtype=float)
     common = {"y": base["Label"].to_numpy(), "t0": t0, "stream_end": float(t_end.max()),
@@ -182,15 +185,15 @@ def main() -> None:
         seed_cfg = cfg if name == "ensemble" else {**cfg, "seed": int(name.removeprefix("seed"))}
         summary["sources"][name] = load_ranks_source(ranks_dir, seed_cfg)
         for mode in TUNE_MODES:
-            is_tune = load_test_with_tune_mask(paths["splits_dir"], sel, mode)[1]
+            _, is_tune, is_eval, _ = load_test_with_tune_mask(cfg, mode)
             params, detectors = evaluate_source(df, is_tune, profile, hcfg, common, cfg["seed"])
-            subsets = {"eval": (~is_tune, span_hours * (1 - sel["tune_ratio"]))}  # quy ước FP/giờ như bước 8
+            subsets = {"eval": (is_eval, subset_hours(t0, is_eval))}  # eval có mốc thời gian (src/time_split.py)
             if mode == "earliest":
                 cut = max(train_end, float(t_end[is_tune].max()))
                 summary["strict_start_hour"] = cut / 3600
                 # chia random: train trải khắp log nên không còn session nào sau mốc này → không có tập strict
                 if len(np.unique(y[t0 > cut])) == 2:
-                    subsets["strict"] = (t0 > cut, (common["stream_end"] - cut) / 3600)
+                    subsets["strict"] = (t0 > cut, subset_hours(t0, t0 > cut))
             result = {"params": params, "metrics": {}, "deeplog_contribution": {}}
             for subset, (mask, hours) in subsets.items():
                 summary["subsets"][f"{mode}/{subset}"] = {
