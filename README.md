@@ -3,7 +3,11 @@
 Mục tiêu: parse log HDFS → tạo chuỗi sự kiện theo block → train DeepLog (LSTM)
 → phát hiện bất thường bằng luật top-g → so sánh với một phương pháp cổ điển (PCA / Isolation Forest).
 
-**Trạng thái: tuần 6** — kiểm tra kết luận trên bộ log thứ hai (BGL, siêu máy tính BlueGene/L): DeepLog so với phép
+**Trạng thái: tuần 7** — sửa ranh giới thời gian giữa tập tune và tập eval cho mọi bước (`src/time_split.py`): tune được
+chia theo lúc phiên bắt đầu, nhưng nội dung và nhãn của phiên chỉ có khi phiên kết thúc. Nay ở tune sớm nhất, eval chỉ gồm phiên
+bắt đầu sau khi mọi phiên train / val / tune đã kết thúc (giờ 14,37); bước 17 không còn dùng nhãn của phiên eval lúc chọn ngưỡng;
+cảnh báo giả mỗi giờ tính theo khung thời gian thực của từng tập. Đã chạy lại bước 7–17; các số dưới đây là số sau khi sửa.
+Tuần 6: kiểm tra kết luận trên bộ log thứ hai (BGL, siêu máy tính BlueGene/L): DeepLog so với phép
 đếm và Markov theo cùng giao thức chia thời gian; cơ chế hỏi người vận hành khi gặp mẫu log mới (BGL và HDFS), kèm
 gộp cảnh báo trong lúc chờ trả lời (BGL toàn hệ thống: F1 0,466 → 0,960 trên eval, 0,367 → 0,958 trên nửa kiểm tra cuối).
 Tuần 5: phát hiện theo luồng: demo phát lại log theo thời gian, cảnh báo kèm lý do, kiểm tra trùng kết quả
@@ -248,23 +252,27 @@ train + val (cùng dữ liệu DeepLog sẽ dùng), hoặc trên 10% session s�
   bị đọc (E10) từ 4 lần trở lên, trong khi trung vị ở train là 1.
 
 **Chọn phương án công bằng (bước 7)** — `outputs/results/model_selection_{earliest,random}.json`.
-Test chia làm tập tune (10%, có nhãn, chỉ để chọn phương án và ngưỡng) và tập eval (90%, 512.348 session, chỉ để báo cáo).
+Test chia làm tập tune (10%, có nhãn, chỉ để chọn phương án và ngưỡng) và tập eval (chỉ để báo cáo). Tune ngẫu nhiên: eval là
+90% còn lại (512.348 session). Tune sớm nhất (`src/time_split.py`, sửa 08/12): tune là 10% session bắt đầu sớm nhất (56.928, kết
+thúc muộn nhất ở giờ 14,37 vì session HDFS kéo dài hàng giờ); eval chỉ gồm 453.161 session (10.943 bất thường) bắt đầu sau khi
+mọi session train / val / tune đã kết thúc; 59.187 session vắt ngang mốc không được chấm. Trước 08/12, eval bắt đầu ngay sau tune
+(giờ 3,57), tức cấu hình dùng cho đoạn 3,57–14,37 giờ được chọn bằng thông tin chưa có ở thời điểm đó.
 Ngưỡng của MỌI phương pháp là ngưỡng cho F1 cao nhất trên tune; điểm của DeepLog là rank lớn nhất của sự kiện thật
 trong session, nên "max rank > g" chính là luật top-g. F1 trên eval (seed 42):
 
 | Phương pháp | Fit trên | Tune ngẫu nhiên | Tune sớm nhất |
 |---|---|---|---|
-| DeepLog (g chọn được = 7 ở cả hai) | 5.582 session Normal | 0,915 | 0,903 |
-| PCA | 5.582 session Normal | 0,848 | 0,172 |
-| PCA | tập tune, không dùng nhãn | 0,973* | 0,213 |
-| Isolation Forest | 5.582 session Normal | 0,258 | 0,254 |
-| Isolation Forest | tập tune, không dùng nhãn | 0,713 | 0,829 |
+| DeepLog (g chọn được = 7 ở cả hai) | 5.582 session Normal | 0,915 | 0,897 |
+| PCA | 5.582 session Normal | 0,848 | 0,174 |
+| PCA | tập tune, không dùng nhãn | 0,973* | 0,174 |
+| Isolation Forest | 5.582 session Normal | 0,258 | 0,287 |
+| Isolation Forest | tập tune, không dùng nhãn | 0,713 | 0,812 |
 
 \* Tập tune ngẫu nhiên rải khắp thời gian test, nên phương án này đã thấy log (không nhãn) của tương lai: chỉ là cận trên.
 
 - Cùng dữ liệu fit và tune ngẫu nhiên (seed 42): DeepLog 0,915, PCA 0,848. Tune trên 3,5 giờ đầu: ngưỡng PCA không dùng
   được về sau (báo nhầm hơn 100 nghìn session), còn g = 7 của DeepLog vẫn dùng được.
-- ROC-AUC của DeepLog trên eval: 0,997 ở seed 42; trung bình 5 seed ở bước 9–10.
+- ROC-AUC của DeepLog trên eval: 0,997 / 0,998 ở seed 42; trung bình 5 seed ở bước 9–10.
 - Recall theo 2 nhóm bất thường của EDA (`recall_structural` / `recall_sequence`): DeepLog (seed 42) 0,988 / 0,997;
   PCA fit trên Normal 0,569 / 0,996 (bỏ sót toàn bộ 2.601 session chỉ có `E2 E1` hoặc `E1 E2`).
 - Độ dao động theo seed và số trung bình 5 seed: xem bước 9–10 bên dưới.
@@ -305,19 +313,23 @@ F1 trên eval, chia theo thời gian (cảnh báo giả mỗi giờ ghi theo tun
 
 | Phương pháp | Tune ngẫu nhiên | Tune sớm nhất | Cảnh báo giả / giờ |
 |---|---|---|---|
-| DeepLog, 1 model (trung bình 5 seed) | 0,840 ± 0,054 | 0,827 ± 0,061 | 70 / 99 |
-| DeepLog, ghép 5 model | 0,889 | 0,885 | 75 / 84 |
-| 2 luật | 0,863 | 0,855 | 9,6 / 6,6 |
-| Kết hợp, 1 model (trung bình 5 seed) | 0,883 ± 0,025 | 0,853 ± 0,055 | 63 / 99 |
-| Kết hợp, ghép 5 model | 0,893 | 0,889 | 74 / 85 |
-| PCA, cùng dữ liệu fit | 0,848 | 0,172 | 51 / 3.900 |
-| Isolation Forest, log không nhãn của tập tune | 0,731 ± 0,065 | 0,829 ± 0,004 | 112 / 14 |
+| DeepLog, 1 model (trung bình 5 seed) | 0,840 ± 0,054 | 0,841 ± 0,055 | 70 / 123 |
+| DeepLog, ghép 5 model | 0,889 | 0,891 | 75 / 106 |
+| 2 luật | 0,863 | 0,877 | 9,7 / 0,4 |
+| Kết hợp, 1 model (trung bình 5 seed) | 0,883 ± 0,025 | 0,856 ± 0,058 | 63 / 122 |
+| Kết hợp, ghép 5 model | 0,893 | 0,895 | 74 / 107 |
+| PCA, cùng dữ liệu fit | 0,848 | 0,174 | 51 / 4.296 |
+| Isolation Forest, log không nhãn của tập tune | 0,731 ± 0,065 | 0,812 ± 0,003 | 112 / 10 |
 
 - Kết hợp ≥ DeepLog ở cả 10 lần chạy (5 seed × 2 cách tune), độ lệch chuẩn nhỏ hơn.
-- Cập nhật so với tuần 3: các số 0,915 / 0,903, ROC-AUC 0,997 và recall theo 2 nhóm ở bước 7 là của seed 42. Trung bình
-  5 seed: F1 0,840 ± 0,054 / 0,827 ± 0,061 (từ 0,76 đến 0,92 theo seed), ROC-AUC 0,955 / 0,968 (từ 0,913 đến 0,997).
-  Khi tune sớm nhất, F1 thấp nhất của DeepLog là 0,76, vẫn cao hơn nhiều PCA (0,172), và ngang Isolation Forest học
-  trên log không nhãn (0,829). Batch 2048 (bản tuần 2–3) và batch 512 cho F1 trung bình tương đương
+- Cập nhật so với tuần 3: các số 0,915 / 0,897, ROC-AUC 0,997 và recall theo 2 nhóm ở bước 7 là của seed 42. Trung bình
+  5 seed: F1 0,840 ± 0,054 / 0,841 ± 0,055 (từ 0,76 đến 0,92 theo seed), ROC-AUC 0,955 / 0,990 (từ 0,913 đến 0,998).
+  Khi tune sớm nhất, F1 thấp nhất của DeepLog là 0,755, vẫn cao hơn nhiều PCA (0,174), và thấp hơn Isolation Forest học
+  trên log không nhãn (0,812).
+- Sửa ranh giới thời gian (08/12, tune sớm nhất): DeepLog 1 model 0,827 → 0,841, ghép 5 model 0,885 → 0,891, 2 luật 0,855 → 0,877,
+  kết hợp ghép 5 model 0,889 → 0,895. Cảnh báo giả của 2 luật giảm 6,6 → 0,4 mỗi giờ vì 216/222 báo nhầm cũ của luật sự kiện lạ nằm
+  ở đoạn 3,57–14,37 giờ, nay không còn được chấm; cảnh báo giả của DeepLog tăng 84 → 106 mỗi giờ (đoạn sau giờ 14 báo nhầm nhiều hơn,
+  và số giờ nay là khung thời gian thực 24,1 giờ thay cho 34,7 giờ quy đổi). Batch 2048 (bản tuần 2–3) và batch 512 cho F1 trung bình tương đương
   (0,855 và 0,840 khi tune ngẫu nhiên).
 - Nguồn dao động: 36,7% session bất thường có ≤ 10 sự kiện; với chúng DeepLog chỉ đoán sự kiện cuối từ cửa sổ gần như toàn
   PAD, loại cửa sổ chưa gặp khi train (session train ngắn nhất dài 22 sự kiện). Ghép 5 model làm mất phần tuỳ ý này.
@@ -327,11 +339,11 @@ không ghi đè bản chia theo thời gian). 5.582 session Normal của train +
 
 | Phương pháp | Tune ngẫu nhiên | Tune sớm nhất |
 |---|---|---|
-| DeepLog, 1 model (trung bình 5 seed) | 0,776 ± 0,005 | 0,759 ± 0,011 |
-| DeepLog, ghép 5 model | 0,782 | 0,768 |
-| 2 luật | 0,698 | 0,639 |
-| Kết hợp, 1 model (trung bình 5 seed) | 0,782 ± 0,006 | 0,754 ± 0,011 |
-| PCA, cùng dữ liệu fit | 0,987 | 0,936 |
+| DeepLog, 1 model (trung bình 5 seed) | 0,776 ± 0,005 | 0,718 ± 0,017 |
+| DeepLog, ghép 5 model | 0,782 | 0,728 |
+| 2 luật | 0,698 | 0,565 |
+| Kết hợp, 1 model (trung bình 5 seed) | 0,782 ± 0,006 | 0,705 ± 0,017 |
+| PCA, cùng dữ liệu fit | 0,987 | 0,929 |
 
 Khi train trải đều theo thời gian, PCA phù hợp hơn. Lợi thế của luật và DeepLog gắn với trường hợp train chỉ phủ một đoạn
 ngắn trong quá khứ: khi chia theo thời gian, 59% session bất thường của eval có sự kiện chưa thấy khi train, khi chia
@@ -345,15 +357,16 @@ vượt B, rồi chấm một lần trên eval; bộ kết hợp được phép 
 | Phương pháp | B = 10 | B = 25 |
 |---|---|---|
 | DeepLog, 1 model (trung bình 5 seed) | 0,16 ± 0,20 (4,8) | 0,33 ± 0,31 (18,5) |
-| DeepLog, ghép 5 model | 0,42 (10,2) | 0,68 (24,3) |
+| DeepLog, ghép 5 model | 0,42 (10,3) | 0,68 (24,4) |
 | 2 luật | 0,78 (9,6) | 0,78 (9,6) |
 | Kết hợp, 1 model (trung bình 5 seed) | 0,78 (10,0) | 0,79 (18,0) |
 | PCA, cùng dữ liệu fit | 0,59 (5,9) | 0,71 (15,4) |
 | PCA, log không nhãn của tập tune* | 0,86 (10,6) | 1,00 (23,2) |
 
 \* Tập tune ngẫu nhiên rải khắp 38 giờ nên chỉ là cận trên. Khi ngân sách được đặt trên 3,5 giờ đầu (tune sớm nhất), số
-cảnh báo giả thực tế trên eval vượt ngân sách ở hầu hết phương pháp vì hành vi bình thường thay đổi theo thời gian;
-ngưỡng cần được hiệu chỉnh định kỳ (mục 6).
+cảnh báo giả thực tế trên eval vượt ngân sách ở hầu hết phương pháp vì hành vi bình thường thay đổi theo thời gian
+(B = 10, ghép 5 model: DeepLog 12,9, 2 luật 22,5, kết hợp 30,5 cảnh báo giả mỗi giờ); ngưỡng cần được hiệu chỉnh định kỳ (mục 6).
+Số giờ của tune và eval nay là khung thời gian thực (3,41 và 24,1 giờ khi tune sớm nhất), thay cho tổng số giờ × tỉ lệ số session.
 
 **Độ phủ thời gian của dữ liệu train** — `python -m src.time_coverage --run`, kết quả ở `outputs/time_coverage/`
 (`design.json`: thiết kế và độ phủ thực tế). Giữ nguyên 5.024 train + 558 val nhưng lấy mẫu session Normal bắt đầu trong
@@ -362,23 +375,26 @@ ngưỡng cần được hiệu chỉnh định kỳ (mục 6).
 
 | Phương pháp | 9 phút đầu | 2 giờ đầu | 3,5 giờ đầu |
 |---|---|---|---|
-| DeepLog, 1 model (trung bình 5 seed) | 0,84 / 0,84 | 0,74 / 0,69 | 0,86 / 0,85 |
-| DeepLog, ghép 5 model | 0,89 / 0,89 | 0,91 / 0,60 | 0,84 / 0,90 |
-| 2 luật | 0,89 / 0,87 | 0,82 / 0,88 | 0,82 / 0,86 |
-| Kết hợp, 1 model (trung bình 5 seed) | 0,88 / 0,88 | 0,85 / 0,85 | 0,85 / 0,89 |
-| PCA, cùng dữ liệu fit | 0,12 / 0,84 | 0,18 / 0,84 | 0,18 / 0,84 |
+| DeepLog, 1 model (trung bình 5 seed) | 0,86 / 0,84 | 0,78 / 0,69 | 0,85 / 0,85 |
+| DeepLog, ghép 5 model | 0,88 / 0,89 | 0,89 / 0,60 | 0,83 / 0,90 |
+| 2 luật | 0,92 / 0,87 | 0,83 / 0,88 | 0,83 / 0,86 |
+| Kết hợp, 1 model (trung bình 5 seed) | 0,88 / 0,88 | 0,84 / 0,85 | 0,83 / 0,89 |
+| PCA, cùng dữ liệu fit | 0,09 / 0,84 | 0,14 / 0,84 | 0,14 / 0,84 |
 
 - Ở cả ba khoảng, ngưỡng của PCA chọn trên 10% sớm nhất không dùng được về sau, còn luật, DeepLog và bộ kết hợp giữ được.
   Hai luật và bộ kết hợp có F1 bằng hoặc cao hơn PCA cùng dữ liệu ở cả 6 cấu hình.
 - Ở khoảng 2 giờ với tune ngẫu nhiên, ghép 5 model cho F1 0,60, thấp hơn trung bình từng model; nguyên nhân chưa phân tích (mục 6).
-- Cách chia chỉ dựa trên thời điểm *bắt đầu* session: sự kiện của các session train kéo dài tới khoảng giờ thứ 14 của log.
+- Cách chia train chỉ dựa trên thời điểm *bắt đầu* session: sự kiện của các session train kéo dài tới khoảng giờ thứ 14 của log.
+  Từ 08/12, tune sớm nhất chỉ chấm session bắt đầu sau khi mọi session train / val / tune kết thúc (với cấu hình 2 giờ và
+  3,5 giờ, mốc này là giờ 24,81 vì tập tune của chúng có session kéo dài tới đó).
 
 **Phát hiện theo luồng (bước 12–14, tuần 5)** — `outputs/results/stream/`: `offline.json`, `offline_summary.csv`,
 `verify.json`, `feedback.json`, `feedback_table.csv`, `log_sample.json`, `demo_alerts.csv`. Khi log đang chảy, DeepLog chỉ
 chấm được từ sự kiện thứ 11; session ngắn (37% bất thường của tập eval tune ngẫu nhiên, không có session Normal nào) do hai
 luật phụ trách. Ngưỡng chọn trên 10% session sớm nhất; trong các m có F1 không khác nhau có ý nghĩa (bootstrap theo cặp) lấy
 m nhỏ nhất. Tập "strict" gồm 453.152 session (10.943 bất thường) bắt đầu sau giờ 14,4, khi mọi session train / val / tune đã
-kết thúc. DeepLog ghép 5 model, g = 7:
+kết thúc. Từ 08/12 tập eval của tune sớm nhất cũng theo đúng mốc này (`src/time_split.py`), nên eval và strict trùng nhau.
+DeepLog ghép 5 model, g = 7:
 
 | Phương pháp (tập strict) | Precision | Recall | F1 | Cảnh báo giả / giờ | Độ trễ trung vị |
 |---|---|---|---|---|---|
@@ -400,8 +416,9 @@ kết thúc. DeepLog ghép 5 model, g = 7:
   thôi báo. Nhãn chỉ có cho block DeepLog đã báo và chỉ về sau khi session kết thúc + delay. k = 20, H = 3600 chọn trên tune.
   Trung bình 5 seed (strict): F1 0,857 ± 0,059 → 0,914 ± 0,036 (nhãn sau 1 giờ).
 - Giới hạn: n-gram cùng cơ chế phản hồi đạt F1 tương đương trên strict (0,939), nên phần tăng chủ yếu nhờ phản hồi chứ không
-  phải riêng học sâu. DeepLog hơn ở tập eval đầy đủ (0,923 so với 0,897) và hỏi người vận hành ít hơn (4.169 so với 6.441 lần
-  trên toàn luồng). Với chia random, phản hồi không giúp (F1 0,768 → 0,763). Tinh chỉnh LSTM bằng phản hồi đã thử 4 cấu hình
+  phải riêng học sâu. DeepLog hỏi người vận hành ít hơn (4.169 so với 6.441 lần trên toàn luồng). Nhận định cũ "DeepLog hơn ở tập
+  eval đầy đủ (0,923 so với 0,897)" đến từ đoạn 3,57–14,37 giờ mà cấu hình chưa được khoá; sau khi sửa ranh giới (08/12) hai bên
+  là 0,937 và 0,939. Với chia random, phản hồi không giúp (F1 0,768 → 0,763). Tinh chỉnh LSTM bằng phản hồi đã thử 4 cấu hình
   và không dùng: mỗi cấu hình đều làm sụp F1 ở đoạn đầu hoặc đoạn sau.
 - Demo và bản chạy luồng có phản hồi trùng bản offline viết độc lập ở cả 569.276 block. Tốc độ lõi khoảng 600 nghìn sự
   kiện/giây, kể cả parse trên 200 nghìn dòng log thô khoảng 77 nghìn dòng/giây; log thật trung bình 80, cao nhất 5.173.
@@ -417,19 +434,26 @@ train (c chọn trên tune; trước đây khóa c = 0) và Markov cùng phép t
 
 | Phương pháp | Chia thời gian | Chia ngẫu nhiên | Train 2 giờ đầu | Train 3,5 giờ đầu |
 |---|---|---|---|---|
-| Hai luật cũ (c = 0) | 0,856 / 0,914 | 0,671 / 0,645 | 0,873 / 0,895 | 0,873 / 0,894 |
-| DeepLog xếp hạng + hai luật cũ | 0,886 / 0,872 | 0,768 / 0,710 | 0,873 / 0,894 | 0,906 / 0,877 |
-| **DeepLog độ bất ngờ trộn + hai luật cũ** | 0,931 / 0,893 | 0,956 / 0,937 | 0,918 / 0,878 | 0,918 / 0,878 |
-| Luật hiếm + hạn chờ (đối chứng) | 0,931 / 0,893 | 0,934 / 0,894 | 0,918 / 0,878 | 0,918 / 0,878 |
-| Markov trộn tần suất + hai luật cũ (đối chứng) | 0,931 / 0,893 | 0,934 / 0,893 | 0,908 / 0,878 | 0,918 / 0,878 |
+| Hai luật cũ (c = 0) | 0,888 / 0,914 | 0,610 / 0,645 | 0,899 / 0,895 | 0,899 / 0,894 |
+| DeepLog xếp hạng + hai luật cũ | 0,892 / 0,872 | 0,726 / 0,710 | 0,899 / 0,894 | 0,891 / 0,877 |
+| **DeepLog độ bất ngờ trộn + hai luật cũ** | 0,925 / 0,893 | 0,927 / 0,893 | 0,892 / 0,878 | 0,892 / 0,878 |
+| Luật hiếm + hạn chờ (đối chứng) | 0,925 / 0,893 | 0,928 / 0,894 | 0,892 / 0,878 | 0,892 / 0,878 |
+| Markov trộn tần suất + hai luật cũ (đối chứng) | 0,925 / 0,893 | 0,927 / 0,893 | 0,892 / 0,878 | 0,892 / 0,878 |
 
-- So với DeepLog xếp hạng: hơn ở cả 4 cấu hình trên eval; trên holdout hơn rõ ở 2 cấu hình, bằng ở 1, thua ở 1 (0,878 so với 0,894).
-- Chia thời gian, tập eval: cảnh báo giả 88 → 60 mỗi giờ so với DeepLog xếp hạng, sót 2 / 14.027 bất thường.
-- Cấu hình duy nhất DeepLog hơn luật hiếm là chia ngẫu nhiên, nhưng ở đó 3.015 / 5.582 session train bắt đầu sau giờ 26, tức mạng
-  đã thấy tương lai: kết quả này chỉ để tham khảo, KHÔNG phải bằng chứng cho phát hiện theo luồng.
+Cập nhật 08/12: eval theo mốc thời gian mới (`src/time_split.py`; với cấu hình 2 giờ và 3,5 giờ eval chỉ còn phiên bắt đầu sau giờ
+24,81) và lưới eps có thêm 0,5 (eps chọn được ở cấu hình chia thời gian chạm biên 0,2). Holdout không bị ranh giới mới tác động.
+Với lưới mới, tune chọn eps = 0,5 ở chia thời gian và chia ngẫu nhiên (trước đây 0,2, chạm biên); hai cấu hình độ phủ vẫn chọn
+0,05. F1 eval của DeepLog độ bất ngờ trộn nay bằng luật hiếm ở cả 4 cấu hình (chênh ≤ 0,001). Ưu thế cũ ở chia ngẫu nhiên
+(0,956 / 0,937 so với 0,934 / 0,894) phụ thuộc vào việc lưới dừng ở 0,2.
+
+- So với DeepLog xếp hạng: hơn ở 3 cấu hình trên eval (ở cấu hình 3,5 giờ chỉ hơn 0,001), thua ở cấu hình 2 giờ (0,892 so với
+  0,899); trên holdout hơn rõ ở 2 cấu hình, bằng ở 1, thua ở 1 (0,878 so với 0,894).
+- Chia thời gian, tập eval: cảnh báo giả 110 → 73 mỗi giờ so với DeepLog xếp hạng, sót 1 / 10.943 bất thường.
+- Không còn cấu hình nào DeepLog hơn luật hiếm. Trước đây chia ngẫu nhiên là ngoại lệ, nhưng ở đó 3.015 / 5.582 session train bắt
+  đầu sau giờ 26, tức mạng đã thấy tương lai, nên kể cả khi đó kết quả cũng chỉ để tham khảo.
 - Hiệu F1 holdout (chia thời gian) giữa DeepLog độ bất ngờ và hai luật cũ: −0,021, khoảng tin cậy 95% [−0,19; 0,09] khi lấy mẫu lại
   theo giờ (11 giờ, báo nhầm dồn vào giờ 31). Không kết luận được bên nào hơn.
-- So với luật hiếm: bằng ở 3 cấu hình, hơn ở chia ngẫu nhiên. Bản chất HDFS_v1 là phần lớn bất thường chứa một loại sự kiện hiếm,
+- So với luật hiếm: bằng ở cả 4 cấu hình. Bản chất HDFS_v1 là phần lớn bất thường chứa một loại sự kiện hiếm,
   nên phép đếm đơn giản đã rất mạnh.
 - Trên holdout, hai luật cũ cao nhất ở 3/4 cấu hình (0,914; 0,895; 0,894) vì ít báo nhầm nhất; báo nhầm của các cách còn lại tập trung
   vào E9, sự kiện chỉ có 1 session train, khi hành vi bình thường đổi (F1 phần phát triển 0,972 nhưng holdout 0,893).
@@ -439,16 +463,15 @@ tham khảo, lý do như trên):
 
 | Cách chấm, tập | Chia thời gian | Chia ngẫu nhiên | Train 2 giờ đầu | Train 3,5 giờ đầu |
 |---|---|---|---|---|
-| Xếp hạng, eval | 0,854 ± 0,055 | 0,764 ± 0,014 | 0,887 ± 0,015 | 0,895 ± 0,020 |
-| **Độ bất ngờ trộn, eval** | 0,924 ± 0,009 | 0,955 ± 0,004 | 0,916 ± 0,002 | 0,918 ± 0,000 |
+| Xếp hạng, eval | 0,857 ± 0,059 | 0,719 ± 0,019 | 0,891 ± 0,012 | 0,892 ± 0,004 |
+| **Độ bất ngờ trộn, eval** | 0,925 ± 0,000 | 0,928 ± 0,000 | 0,891 ± 0,002 | 0,892 ± 0,000 |
 | Xếp hạng, holdout | 0,873 ± 0,022 | 0,709 ± 0,004 | 0,884 ± 0,016 | 0,879 ± 0,008 |
-| **Độ bất ngờ trộn, holdout** | 0,893 ± 0,000 | 0,936 ± 0,008 | 0,877 ± 0,002 | 0,878 ± 0,000 |
+| **Độ bất ngờ trộn, holdout** | 0,893 ± 0,000 | 0,894 ± 0,001 | 0,877 ± 0,002 | 0,878 ± 0,000 |
 
-- Trên eval, cách chấm mới giảm độ lệch chuẩn ở cả 4 cấu hình và một model gần bằng ghép 5 model; trên holdout F1 trung bình tăng
-  ở 2 cấu hình, giảm nhẹ ở 2 cấu hình.
+- Cách chấm mới giảm độ lệch chuẩn ở cả 4 cấu hình và một model gần bằng ghép 5 model, nhưng F1 nay bằng luật hiếm ở cả 4; trên holdout F1 trung bình tăng ở 2 cấu hình, giảm nhẹ ở 2 cấu hình.
 - Phản hồi khái quát bằng biểu diễn LSTM (cosin trung bình trạng thái ẩn) trên DeepLog trộn, nhãn sau 1 giờ, so với khớp mẫu chính
-  xác (holdout): 0,953 / 0,937 (thời gian), 0,911 / 0,935 (ngẫu nhiên), 0,939 / 0,918 (2 giờ), 0,900 / 0,918 (3,5 giờ). Không
-  nhất quán nên KHÔNG đặt làm mặc định; hơn khớp chính xác khi có drift, kém hơn khi không.
+  xác (holdout, sau 08/12): 0,938 / 0,938 (thời gian), 0,936 / 0,932 (ngẫu nhiên), 0,939 / 0,918 (2 giờ), 0,900 / 0,918 (3,5 giờ).
+  Không nhất quán nên KHÔNG đặt làm mặc định.
 - Đã thử và không dùng: cập nhật LSTM mỗi giờ bằng log chưa nhãn (phần phát triển 0,858, thua 0,902 của cách đứng yên); giải phóng
   trạng thái block theo khoảng lặng (block lặng tới 14,9 giờ, cắt ở 12 giờ làm sai 7.720 block).
 - Demo dùng cách chấm mới: `python -m src.stream_demo --score mixed ...`; trùng offline ở 569.276 block.
@@ -492,10 +515,10 @@ F1 trên eval, trễ trả lời 24 giờ, khoá chính (BGL: "mẫu"; HDFS: "b�
 
 | Phương pháp | BGL midplane | BGL toàn hệ thống | HDFS |
 |---|---|---|---|
-| Luật hiếm, không hỏi | 0,450 | 0,210 | 0,928 |
-| Luật hiếm + hỏi | **0,824** (149) | **0,466** (258) | 0,927 (50) |
-| Markov bậc 2 + hỏi | **0,824** (152) | 0,414 (148) | 0,927 (50) |
-| DeepLog 5 seed + hỏi | 0,823 (178) | 0,388 (167) | 0,927 (50) |
+| Luật hiếm, không hỏi | 0,450 | 0,210 | 0,929 |
+| Luật hiếm + hỏi | **0,824** (149) | **0,466** (258) | 0,927 (53) |
+| Markov bậc 2 + hỏi | **0,824** (152) | 0,414 (148) | 0,927 (53) |
+| DeepLog 5 seed + hỏi | 0,823 (179) | 0,387 (167) | 0,927 (53) |
 | DeepLog 1 model + hỏi (TB ± độ lệch 5 seed) | 0,808 ± 0,019 | 0,420 ± 0,021 | 0,927 ± 0,001 |
 
 - Cơ chế có ích ở BGL (tiêu chí (i) đạt): hiệu F1 có hỏi − không hỏi của luật hiếm +0,38 [0,23; 0,53] (midplane) và +0,27
@@ -512,6 +535,12 @@ F1 trên eval, trễ trả lời 24 giờ, khoá chính (BGL: "mẫu"; HDFS: "b�
   vị điểm train. Ở HDFS (train chỉ phủ 9 phút đầu) ngưỡng tốt nằm ngoài lưới, nên Markov chỉ đạt 0,073 và DeepLog 0,753 khi
   không hỏi. Bản hiện tại chọn eps trên tune và tính ngưỡng tốt nhất chính xác trên tune; kết quả với lưới cũ vẫn ghi trong cột
   `grid = train`. Ở cấu hình chính (trễ 24 giờ, khoá "mẫu"), số liệu BGL thay đổi không quá 0,002 và kết luận không đổi.
+- Sửa ranh giới thời gian (08/12, phát hiện qua review): ở HDFS, phần lịch sử để chọn ngưỡng gồm mọi phiên bắt đầu trước giờ 14,4,
+  kéo dài tới giờ 24,81, và lúc chọn ngưỡng mô phỏng hỏi–đáp đã xử lý cả 56.568 phiên eval kết thúc trước mốc đó, tức nhãn eval
+  thành câu trả lời trong lúc chọn. Nay lịch sử chỉ gồm phiên kết thúc trước mốc 14,37 giờ, eval là phiên bắt đầu từ mốc, và mô
+  phỏng lúc chọn chỉ chạy trên lịch sử. Kiểm thử bất biến (đảo mọi nhãn ngoài lịch sử thì ngưỡng và cảnh báo trên lịch sử không
+  đổi) đạt với bản sửa và bắt được bản cũ. Ảnh hưởng đo được: ngưỡng của Markov không đổi, F1 HDFS ở cấu hình chính vẫn 0,928;
+  BGL không dính (chuỗi sắp theo lúc kết thúc), luật hiếm và Markov giống hệt, DeepLog lệch ≤ 0,005 do MPS không tất định.
 
 **Gộp cảnh báo trong lúc chờ trả lời (bước 17, bổ sung 01/12)** — cột `hold` trong cùng file kết quả. Chẩn đoán chỉ trên tune và
 nửa đầu eval: ở BGL toàn hệ thống, 1.203/1.224 báo nhầm của luật hiếm có hỏi (trễ 24 giờ) là chuỗi chỉ mang lý do *đang chờ* trả lời.
@@ -526,9 +555,9 @@ nguyên nhân vẫn được báo ở lần đầu. Không thêm câu hỏi, kh�
 | Luật hiếm + hỏi | 0,824 | 0,466 | 0,927 |
 | Luật hiếm + hỏi + gộp | **0,994** | **0,960** | 0,928 |
 | Markov bậc 2 + hỏi + gộp | **0,996** | 0,867 | 0,928 |
-| DeepLog 5 seed + hỏi + gộp | **0,996** | 0,876 | 0,928 |
+| DeepLog 5 seed + hỏi + gộp | **0,996** | 0,880 | 0,928 |
 | DeepLog 1 model + hỏi + gộp (TB ± độ lệch) | 0,996 ± 0,000 | 0,906 ± 0,032 | 0,928 ± 0,000 |
-| Luật hiếm, nửa kiểm tra cuối: không gộp → gộp | 0,734 → 0,994 | 0,367 → 0,958 | 0,874 → 0,890 |
+| Luật hiếm, nửa kiểm tra cuối: không gộp → gộp | 0,734 → 0,994 | 0,367 → 0,958 | 0,875 → 0,890 |
 
 - Tiêu chí (iii) đạt: gộp − không gộp trên nửa kiểm tra cuối, BGL toàn hệ thống: luật hiếm +0,58 [0,06; 0,79], Markov +0,48
   [0,03; 0,65], DeepLog +0,54 [0,10; 0,70]; midplane +0,25 [0,03; 0,56] cả ba phương pháp; HDFS +0,015 [0,006; 0,024].
@@ -546,9 +575,9 @@ nguyên nhân vẫn được báo ở lần đầu. Không thêm câu hỏi, kh�
 tune và ba cấu hình độ phủ, rồi ghi `outputs/report_tables/` (`tables.md`, `f1_same_training.csv`,
 `operating_all_selected.csv`, ...). Biến thể và ngưỡng chỉ được chọn trên tập tune; script dừng nếu thiếu seed, cách tune
 hoặc chỉ số. `python -m src.audit_results` kiểm tra nguồn gốc (mục `meta`) của các file kết quả và chuyển file không xác
-minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 35 kiểm thử cho các bước chọn ngưỡng,
-ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian, bộ phát hiện theo luồng và mô phỏng hỏi người
-vận hành (bước 17).
+minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 41 kiểm thử cho các bước chọn ngưỡng,
+ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian, bộ phát hiện theo luồng, mô phỏng hỏi người
+vận hành (bước 17), ranh giới thời gian giữa tune và eval, và số giờ dùng để tính cảnh báo giả mỗi giờ.
 
 ## 6. Kế hoạch
 
@@ -560,4 +589,5 @@ vận hành (bước 17).
 | 4 | Độ ổn định theo seed; xử lý các điểm mù của DeepLog tìm được ở phân tích lỗi; đánh giá theo số cảnh báo giả mỗi giờ, độ trễ phát hiện, drift; đối chứng chia random (đã xong) |
 | 5 | Phát hiện theo luồng: quy tắc không dùng sự kiện tương lai, demo, chọn ngưỡng có tính độ trễ, cách chấm độ bất ngờ trộn tần suất, phản hồi người vận hành, đối chứng không học sâu (đã xong) |
 | 6 | Bộ log thứ hai (BGL): DeepLog so với phép đếm và Markov theo cùng giao thức; hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS (đã xong) |
-| 7 trở đi | Gộp cảnh báo cho bộ phát hiện theo luồng của HDFS (bước 15 cùng lớp lỗi); khi nào học sâu đáng dùng: cài lỗi thứ tự và phụ thuộc xa vào phiên Normal (chỉ dùng mẫu đã biết), so DeepLog với Markov, PCA, luật hiếm; hiệu chỉnh ngưỡng định kỳ; phân tích ghép model khi train 2 giờ đầu |
+| 7 | Sửa ranh giới thời gian giữa tune và eval ở mọi bước (phát hiện qua review), kiểm thử bất biến, tính lại cảnh báo giả mỗi giờ, chạy lại bước 7–17 (đã xong) |
+| 8 trở đi | Gộp cảnh báo cho bộ phát hiện theo luồng của HDFS (bước 15 cùng lớp lỗi); khi nào học sâu đáng dùng: cài lỗi thứ tự và phụ thuộc xa vào phiên Normal (chỉ dùng mẫu đã biết), so DeepLog với Markov, PCA, luật hiếm; hiệu chỉnh ngưỡng định kỳ; phân tích ghép model khi train 2 giờ đầu |
