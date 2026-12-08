@@ -42,6 +42,17 @@ BỔ SUNG 01/12/2026 — GIỮ CHUỖI ĐANG CHỜ TRẢ LỜI (chốt trước 
     Markov +0,48 [0,03; 0,65], DeepLog +0,54 [0,10; 0,70]; BGL node +0,25 [0,03; 0,56] cả ba; HDFS +0,015 [0,006; 0,024].
     (ii) vẫn không đạt: BGL global DeepLog − luật hiếm −0,084 [−0,106; −0,066]; node +0,002 [0,001; 0,003] nhưng hỏi 169 so với 149.
 
+SỬA 08/12/2026 — RANH GIỚI THỜI GIAN Ở HDFS (phát hiện qua review)
+  HDFS chia theo lúc BẮT ĐẦU (hist = phiên bắt đầu trước giờ 14,4) nhưng mô phỏng hỏi/đáp theo lúc KẾT THÚC. Phiên hist cuối
+  kết thúc ở giờ 24,81 và lúc chọn ngưỡng, simulate(until = 24,81 giờ) xử lý cả 56.568 phiên eval đã kết thúc trước đó: nhãn
+  eval thành câu trả lời trong lúc chọn. Sửa: mốc khoá = lúc phiên train/val cuối kết thúc (14,37 giờ); hist = phiên kết thúc
+  trước mốc, ev = phiên bắt đầu từ mốc, phiên vắt ngang mốc không thuộc phần nào; lúc chọn chỉ mô phỏng trên hist
+  (select_on_hist). Test bất biến (tests/test_feedback_novelty.py: đảo mọi nhãn ngoài hist -> ngưỡng và cảnh báo trên hist
+  không đổi) đạt với bản sửa và bắt được bản cũ. BGL sắp chuỗi theo lúc kết thúc rồi mới cắt nên không dính.
+  KẾT QUẢ CHẠY LẠI: HDFS cấu hình chính (trễ 24 giờ, bộ mẫu, giữ) 0,928 cả ba phương pháp như cũ; ngưỡng Markov không đổi;
+  nửa sau eval 0,889-0,890 -> 0,890. BGL: luật hiếm và Markov giống hệt; DeepLog lệch <= 0,005 (MPS không tất định).
+  Kết luận (i)-(iii) không đổi.
+
 Chạy: python -m src.feedback_novelty --config configs/config_bgl.yaml
 """
 import argparse
@@ -98,9 +109,14 @@ def load_hdfs() -> Data:
     e5 = json.load(open(h["paths"]["event_index"]))[h["hybrid"]["replica_event"]]
     seqs = [np.array(s) for s in a.EventSequence]
     is_tr = a.part.isin(["train", "val"]).to_numpy()
-    ev = (a.start.to_numpy() >= 14.4 * 3600) & ~is_tr
+    # mốc khoá (sửa 08/12/2026): lúc phiên train/val cuối kết thúc (giờ 14,37). hist = phiên đã KẾT THÚC trước mốc,
+    # ev = phiên BẮT ĐẦU từ mốc; phiên vắt ngang mốc không thuộc phần nào. Trước đây hist = mọi phiên bắt đầu trước giờ
+    # 14,4, kéo dài tới giờ 24,81, nên lúc chọn ngưỡng mô phỏng cả 56.568 phiên eval đã kết thúc trước mốc đó.
+    lock = float(a.end[is_tr].max())
+    ev = (a.start.to_numpy() >= lock) & ~is_tr
+    hist = (a.end.to_numpy() <= lock) & ~is_tr
     always = np.array([(s == e5).sum() < 3 for s in seqs])
-    return Data("HDFS", seqs, a.Label.to_numpy(), a.end.to_numpy(), np.flatnonzero(is_tr), ~ev & ~is_tr, ev, always=always)
+    return Data("HDFS", seqs, a.Label.to_numpy(), a.end.to_numpy(), np.flatnonzero(is_tr), hist, ev, always=always)
 
 
 def best_threshold_exact(s: np.ndarray, always: np.ndarray, y: np.ndarray) -> float:
@@ -169,17 +185,18 @@ def seq_max(d: Data, f: np.ndarray) -> np.ndarray:
 
 
 def simulate(d: Data, f: np.ndarray, th: float, key_kind: str, delay: float, feedback: bool,
-             until: float = np.inf, hold: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Trả về (cảnh báo theo chuỗi, số câu hỏi đặt ra ở mỗi chuỗi, độ trễ quyết định theo giây). Chỉ xử lý chuỗi thuộc hist
-    hoặc ev, theo thứ tự thời gian. `until`: bỏ qua chuỗi kết thúc sau mốc này; cảnh báo của chuỗi trước mốc không đổi, vì phản hồi
-    chỉ đi từ quá khứ tới.
+             scope: np.ndarray | None = None, hold: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Trả về (cảnh báo theo chuỗi, số câu hỏi đặt ra ở mỗi chuỗi, độ trễ quyết định theo giây). Chỉ xử lý chuỗi thuộc `scope`
+    (mặc định hist hoặc ev), theo thứ tự thời gian. Lúc CHỌN tham số phải gọi với scope = d.hist (select_on_hist): chuỗi ngoài
+    scope không đặt câu hỏi nào, nên nhãn của chúng không thể chảy vào quyết định. (Bản cũ lọc theo `until` = lúc kết thúc của
+    hist; ở HDFS hist kéo dài tới giờ 24,81 nên 56.568 phiên eval lọt vào lúc chọn — sửa 08/12/2026.)
     `hold` (bổ sung 01/12): chuỗi mà mọi lý do chưa "lành" đều ĐANG CHỜ trả lời thì không báo thêm lần nữa, mà gộp vào cảnh báo đã
     gửi cho lý do đó; khi câu trả lời về, "xấu" -> báo chuỗi đó (muộn, ghi độ trễ), "lành" -> bỏ. Lý do mới hoặc đã biết "xấu" vẫn
     báo ngay. Không dùng thêm nhãn nào: quyết định chỉ chậm lại tới lúc câu trả lời đã có trong mô phỏng cũ."""
     n = len(d.seqs)
     smax = seq_max(d, f)
     cand = (smax >= th) | (d.always if d.always is not None else False)
-    cand &= (d.hist | d.ev) & (d.end <= until)
+    cand &= (d.hist | d.ev) if scope is None else scope
     alert, asked, late = np.zeros(n, bool), np.zeros(n, int), np.zeros(n)
     status: dict = {}  # khoá -> True nếu lành, False nếu xấu, None nếu đang chờ trả lời
     heap: list = []
@@ -235,10 +252,15 @@ def simulate(d: Data, f: np.ndarray, th: float, key_kind: str, delay: float, fee
                 status[k], asked[i] = None, asked[i] + 1
                 cnt += 1
                 heapq.heappush(heap, (d.end[i] + delay, cnt, k, not bad))
-    while heap:  # câu trả lời về sau chuỗi cuối: vẫn quyết các chuỗi đang giữ (câu hỏi đều đặt trước `until`)
+    while heap:  # câu trả lời về sau chuỗi cuối: vẫn quyết các chuỗi đang giữ
         t, _, k, benign = heapq.heappop(heap)
         answer(t, k, benign)
     return alert, asked, late
+
+
+def select_on_hist(d: Data, f: np.ndarray, ths: list[float], key: str, delay: float, hold: bool) -> float:
+    """Ngưỡng cho F1 có phản hồi cao nhất trên hist; mô phỏng CHỈ trên hist (không chuỗi eval nào được hỏi)."""
+    return max(ths, key=lambda t: f1_of(simulate(d, f, t, key, delay, True, scope=d.hist, hold=hold)[0][d.hist], d.y[d.hist])[0])
 
 
 def f1_of(a, y) -> tuple[float, int, int]:
@@ -269,7 +291,6 @@ def run(d: Data, sc: dict, eps_of: dict, rows: list, delays: list, primary_key: 
     """Chọn ngưỡng trên phần lịch sử (hist) cho mọi phương pháp × giữ/không × khoá × độ trễ, chấm trên eval
     (cả eval, nửa đầu = dev, nửa sau = test). Trả về {giữ: {phương pháp: (có phản hồi, không phản hồi)}} ở cấu hình chính."""
     saved = {h: {} for h in holds}
-    hist_end = d.end[d.hist].max()
     always = d.always if d.always is not None else np.zeros(len(d.seqs), bool)
     dev, test = eval_halves(d)
     for name, f in sc.items():
@@ -284,7 +305,7 @@ def run(d: Data, sc: dict, eps_of: dict, rows: list, delays: list, primary_key: 
                 for key in ("mẫu", "bộ mẫu", "số đếm"):
                     if single_seed and (key != primary_key or delay != 86400):
                         continue
-                    best = max(ths, key=lambda t: f1_of(simulate(d, f, t, key, delay, True, until=hist_end, hold=hold)[0][d.hist], d.y[d.hist])[0])
+                    best = select_on_hist(d, f, ths, key, delay, hold)
                     a, q, late = simulate(d, f, best, key, delay, True, hold=hold)
                     f1, fp, fn = f1_of(a[d.ev], d.y[d.ev])
                     tp = a & (d.y == 1) & d.ev

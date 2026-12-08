@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from src.feedback_novelty import Data, best_threshold_exact, f1_of, simulate
+from src.feedback_novelty import Data, best_threshold_exact, f1_of, select_on_hist, simulate
 
 DAY = 86400.0
 
@@ -73,13 +73,38 @@ class Simulate(unittest.TestCase):
         self.assertFalse(late.any())
         self.assertEqual(int(q.sum()), 2)
 
-    def test_until_does_not_change_earlier_decisions(self):
+    def test_scope_does_not_change_earlier_decisions(self):
         for hold, key, delay in itertools.product((False, True), ("mẫu", "bộ mẫu", "số đếm"), (0, 3600, DAY)):
             full = simulate(self.d, self.f, 0.5, key, delay, True, hold=hold)[0]
-            cut = simulate(self.d, self.f, 0.5, key, delay, True, until=2400, hold=hold)[0]
             early = self.d.end <= 2400
+            cut = simulate(self.d, self.f, 0.5, key, delay, True, scope=early, hold=hold)[0]
             self.assertEqual(full[early].tolist(), cut[early].tolist(), (hold, key, delay))
 
+
+class NoFutureLabels(unittest.TestCase):
+    """Phép kiểm tra bất biến (08/12/2026): đảo MỌI nhãn ngoài hist thì ngưỡng chọn và cảnh báo trên hist không đổi.
+    Dữ liệu cố ý cho chuỗi eval kết thúc xen giữa các chuỗi hist (như HDFS: phiên dài, chia theo lúc bắt đầu)."""
+
+    def test_selection_ignores_labels_outside_hist(self):
+        rng = np.random.default_rng(1)
+        for trial in range(40):
+            n = 40
+            seqs = [rng.integers(0, 6, int(rng.integers(1, 4))) for _ in range(n)]
+            end = np.sort(rng.uniform(0, 3 * DAY, n))
+            hist = rng.random(n) < 0.5
+            y = rng.integers(0, 2, n)
+            lines = [rng.integers(0, 2, len(s)) for s in seqs]
+            d = Data("toy", seqs, y, end, np.array([], int), hist, ~hist, line_labels=lines)
+            flipped = Data("toy", seqs, np.where(hist, y, 1 - y), end, np.array([], int), hist, ~hist,
+                           line_labels=[lb if h else 1 - lb for lb, h in zip(lines, hist)])
+            f = rng.random(sum(len(s) for s in seqs))
+            ths = sorted(set(np.round(f, 1)))
+            for key, delay, hold in itertools.product(("mẫu", "bộ mẫu", "số đếm"), (0, 3600, DAY), (False, True)):
+                t1, t2 = (select_on_hist(x, f, ths, key, delay, hold) for x in (d, flipped))
+                self.assertEqual(t1, t2, (trial, key, delay, hold))
+                a1 = simulate(d, f, t1, key, delay, True, scope=hist, hold=hold)[0]
+                a2 = simulate(flipped, f, t1, key, delay, True, scope=hist, hold=hold)[0]
+                self.assertEqual(a1[hist].tolist(), a2[hist].tolist(), (trial, key, delay, hold))
 
 if __name__ == "__main__":
     unittest.main()
