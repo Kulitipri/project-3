@@ -1,6 +1,9 @@
 import unittest
 
 import numpy as np
+import pandas as pd
+
+from src.walk_forward import split_fold, windows
 
 from src.time_split import split_masks, subset_hours
 
@@ -53,6 +56,41 @@ class SubsetHours(unittest.TestCase):
         sample = np.zeros(10000, bool)
         sample[rng.choice(10000, 1000, replace=False)] = True
         self.assertAlmostEqual(subset_hours(t0, sample), 1.0, delta=0.01)
+
+
+class WalkForwardTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg = {"seed": 3, "split": {"val_ratio": .25},
+                    "week8": {"walk_forward": {"normal_budget": 4, "test_start_hours": [7, 9], "tune_hours": 2}}}
+        # Phiên bắt đầu ở 6 và kết thúc đúng 7 chưa đủ điều kiện khi khoá.
+        self.df = pd.DataFrame({"begin": np.array([0, 1, 2, 3, 4, 5, 5, 6, 7, 7, 8, 9, 10])*H,
+                                "end": np.array([1, 2, 3, 4, 5, 6, 6, 7, 8, 8, 11, 10, 11])*H,
+                                "Label": [0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1]})
+
+    def test_crossing_sessions_and_nonoverlapping_tests(self):
+        checked = []
+        for _, left, start, stop in windows(self.cfg, 11*H):
+            train, val, tune, test, _ = split_fold(self.df, self.cfg, left, start, stop)
+            self.assertTrue((pd.concat([train, val]).end < left).all())
+            self.assertTrue((tune.begin >= left).all() and (tune.end < start).all())
+            self.assertEqual(len(train), 3)
+            checked.extend(test.index)
+        self.assertEqual(checked, [8, 9, 10, 11, 12])
+
+    def test_future_and_crossing_labels_cannot_change_learning_or_tune(self):
+        _, left, start, stop = next(windows(self.cfg, 11*H))
+        changed = self.df.copy()
+        future = changed.end >= start
+        changed.loc[future, "Label"] = 1 - changed.loc[future, "Label"]
+        before, after = [split_fold(frame, self.cfg, left, start, stop) for frame in (self.df, changed)]
+        for a, b in zip(before[:3], after[:3]):
+            pd.testing.assert_frame_equal(a, b)
+        self.assertEqual(before[2].index.tolist(), [5, 6])
+
+    def test_empty_class_does_not_fall_back_to_future_data(self):
+        self.df.loc[6, "Label"] = 0
+        with self.assertRaises(ValueError):
+            split_fold(self.df, self.cfg, 5*H, 7*H, 9*H)
 
 
 if __name__ == "__main__":
