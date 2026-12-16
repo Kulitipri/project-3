@@ -17,6 +17,7 @@ Chạy (sau bước 12):
     python -m src.stream_demo --verify
 """
 import argparse
+import heapq
 import resource
 import time
 from collections import Counter
@@ -26,6 +27,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+from src.adaptive_threshold import AdaptiveThreshold
 from src.build_sequences import extract_block_ids
 from src.config import load_config
 from src.ensemble import load_seed_models
@@ -66,7 +68,7 @@ class LineEncoder:
 
 def build_detector(cfg: dict, score: str = "rank") -> tuple[StreamDetector, dict]:
     """
-    Ghép model 5 seed, bất biến học từ train + val, và tham số đã chọn (không chọn lại).
+    Bất biến học từ train + val, tham số đã chọn. single dùng seed chính, rare chỉ dùng luật.
 
     score = "rank": luật top-g, tham số bước 12. score = "mixed": độ bất ngờ trộn tần suất, tham số bước 15.
     """
@@ -76,11 +78,20 @@ def build_detector(cfg: dict, score: str = "rank") -> tuple[StreamDetector, dict
     replica_event = load_json(paths["event_index"])[hcfg["replica_event"]]
     train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
     profile = learn_normal_profile(train.merge(pd.read_pickle(paths["block_context"]), on="BlockId"), replica_event)
+    if score == "rare":
+        rule = load_json(paths["results_dir"] / "stream" / "compare.json")["chosen"]["ensemble"]["rules"]
+        freq = Counter(e for seq in train.EventSequence for e in set(seq))
+        return StreamDetector(None, profile["seen_events"], replica_event, profile["replica_count"],
+                              profile["deadline_sec"] * rule["m"], 0, cfg["model"]["window_size"],
+                              rare_events={e for e in freq if freq[e] <= rule["c"]}), rule
+    if score == "single":
+        cfg = {**cfg, "robustness": {**cfg["robustness"], "seeds": [cfg["seed"]]}}
     models, _ = load_seed_models(cfg, torch.device("cpu"))
     # lô mỗi giây rất nhỏ (trung bình < 100 cửa sổ) nên CPU nhanh hơn chuyển dữ liệu sang GPU
     model = DeepLogEnsemble(models).eval()
-    if score == "mixed":
-        params = load_json(paths["results_dir"] / "stream" / "compare.json")["chosen"]["ensemble"]["mixed"]
+    if score in ("mixed", "single"):
+        source = "ensemble" if score == "mixed" else f'seed{cfg["seed"]}'
+        params = load_json(paths["results_dir"] / "stream" / "compare.json")["chosen"][source]["mixed"]
         scorer = SurprisalScorer(model, scfg["cache_size"], params["eps"], unigram_frequencies(train["EventSequence"]))
         params = {"deadline_margin": params["m"], "top_g": params["threshold"], "eps": params["eps"]}
     else:
@@ -110,6 +121,8 @@ def by_second(rows: np.ndarray, events: np.ndarray, stamps: np.ndarray):
 
 def describe(alert: Alert, names: dict[int, str], detector: StreamDetector) -> str:
     """Lý do cảnh báo bằng lời."""
+    if alert.component == "rare":
+        return f"[LUẬT hiếm] {names.get(alert.event)} hiếm trong tập học"
     if alert.component == UNSEEN:
         event = names.get(alert.event, "dòng không khớp template nào")
         return f"[LUẬT sự kiện lạ] {event} chưa từng có trong session bình thường lúc train"
@@ -119,7 +132,8 @@ def describe(alert: Alert, names: dict[int, str], detector: StreamDetector) -> s
     expected = ", ".join(names.get(e, "?") for e in alert.expected)
     event = names.get(alert.event, "?")
     if isinstance(detector.scorer, SurprisalScorer):
-        return f"[DEEPLOG] {event} bất ngờ {alert.score:.1f} (ngưỡng {detector.top_g:g}, hạng {alert.rank}); model chờ {expected}"
+        threshold = detector.top_g if alert.decision_threshold is None else alert.decision_threshold
+        return f"[DEEPLOG] {event} bất ngờ {alert.score:.1f} (ngưỡng {threshold:g}, hạng {alert.rank}); model chờ {expected}"
     return f"[DEEPLOG] {event} xếp hạng {alert.rank} (ngưỡng {detector.top_g}); model chờ {expected}"
 
 
@@ -130,6 +144,8 @@ def show(alerts: list[Alert], block_name, names, detector, origin: datetime, lab
         if not a.first:
             continue
         label = "" if labels is None else ("  ✔ đúng" if labels[a.block] == 1 else "  ✘ báo nhầm")
+        if a.ask:
+            label += "  [hỏi người vận hành]"
         print(f"{origin + timedelta(seconds=a.time):%d/%m %H:%M:%S}  {block_name(a.block):<26} "
               f"{describe(a, names, detector)}{label}", flush=True)
         shown += 1
@@ -145,7 +161,39 @@ def load_test(cfg: dict) -> tuple[pd.DataFrame, np.ndarray]:
     paths, scfg = cfg["paths"], cfg["streaming"]
     test, is_tune, _, _ = load_test_with_tune_mask(cfg, scfg["tune_mode"])
     df = test.merge(pd.read_pickle(paths["block_context"])[["BlockId", "EventTimes"]], on="BlockId", how="left")
+    df.attrs["split"] = test.attrs["split"]
     return df, is_tune
+
+
+class FeedbackReplay:
+    """Chỉ mô phỏng người vận hành khi phát lại session có nhãn."""
+
+    def __init__(self, detector, cfg, ends, labels, hold, adaptive=None):
+        self.detector, self.ends, self.labels = detector, ends, labels
+        st = cfg["streaming"]
+        self.delay = st["label_delays_sec"][0]
+        self.due = []
+        self.asked = 0
+        detector.use_feedback = True
+        detector.confirm_events, detector.confirm_seconds = st["feedback_k"], st["feedback_wait"]
+        detector.enable_grouping(cfg["week8"]["group_timeout_sec"], probe=True, hold=hold, adaptive=adaptive)
+
+    def collect(self, alerts):
+        for a in alerts:
+            if a.ask:
+                self.asked += 1
+                at = max(a.time, self.ends[a.block]) + self.delay
+                heapq.heappush(self.due, (at, a.block, a.pattern))
+        return alerts
+
+    def step(self, second, batch):
+        out = []
+        while self.due and self.due[0][0] <= second:
+            out.extend(self.collect(self.detector.advance(self.due[0][0])))
+            at, b, key = heapq.heappop(self.due)
+            out.extend(self.detector.resolve(key, b, at, int(self.labels[b])))
+        out.extend(self.collect(self.detector.process(second, batch)))
+        return out
 
 
 def run_replay(cfg: dict, args) -> None:
@@ -153,18 +201,38 @@ def run_replay(cfg: dict, args) -> None:
     df, _ = load_test(cfg)
     t0 = df["EventTimes"].map(lambda t: t[0]).to_numpy()
     df = df[t0 >= args.start_hour * 3600].reset_index(drop=True)
+    if df.empty:
+        print("Không có phiên nào bắt đầu trong khoảng đã chọn.")
+        return
     names = {i: e for e, i in load_json(cfg["paths"]["event_index"]).items()}
     origin, labels = log_origin(cfg), df["Label"].to_numpy()
     print(f"Phát lại {len(df)} block từ giờ {args.start_hour} | tham số: {params} | tua nhanh x{args.speed:g}\n")
+    feedback = None
+    if args.feedback:
+        adaptive = None
+        if args.adaptive:
+            adaptive = AdaptiveThreshold(cfg, detector.top_g, df.attrs["split"]["lock_hour"] * 3600)
+        feedback = FeedbackReplay(detector, cfg, df.EventTimes.map(lambda t: t[-1]).to_numpy(),
+                                  labels, hold=args.feedback == "hold", adaptive=adaptive)
     shown, last = 0, None
     for second, batch in by_second(*replay_order(df["EventTimes"], df["EventSequence"])):
         if args.speed > 0 and last is not None:
             time.sleep((second - last) / args.speed)
         last = second
-        shown += show(detector.process(second, batch), lambda b: df["BlockId"][b], names, detector, origin,
+        alerts = feedback.step(second, batch) if feedback else detector.process(second, batch)
+        shown += show(alerts, lambda b: df["BlockId"][b], names, detector, origin,
                       labels if args.show_labels else None)
         if args.max_alerts and shown >= args.max_alerts:
             break
+    else:
+        if last is not None:
+            final = detector.finish(last)
+            shown += show(feedback.collect(final) if feedback else final, lambda b: df["BlockId"][b],
+                          names, detector, origin, labels if args.show_labels else None)
+    if feedback:
+        if adaptive is not None:
+            print(f"Ngưỡng thích nghi đã lọc {adaptive.filtered} lượt trước khi xét mẫu.")
+        print(f"Đã hỏi {feedback.asked} lần, trễ phản hồi mô phỏng {feedback.delay} giây.")
     print(f"\nĐã xử lý {detector.events} sự kiện, {len(detector.history)} block, {shown} block bị cảnh báo.")
 
 
@@ -292,10 +360,18 @@ def main() -> None:
     parser.add_argument("--speed", type=float, default=600, help="số lần tua nhanh; 0 = không chờ")
     parser.add_argument("--max-alerts", type=int, default=0, help="dừng sau N cảnh báo; 0 = chạy hết")
     parser.add_argument("--show-labels", action="store_true", help="in thêm nhãn thật (chỉ để trình bày)")
-    parser.add_argument("--score", choices=["rank", "mixed"], default="rank", help="cách DeepLog chấm (mixed = bước 15)")
+    parser.add_argument("--score", choices=["rank", "mixed", "single", "rare"], default="rank", help="cách DeepLog chấm (mixed = bước 15)")
+    parser.add_argument("--feedback", choices=["ask-only", "hold"],
+                        help="mô phỏng phản hồi, gộp câu hỏi hoặc giữ cả cảnh báo khi chờ")
+    parser.add_argument("--adaptive", action="store_true", help="lọc theo ngưỡng cập nhật từ phản hồi đã đến")
     parser.add_argument("--verify", action="store_true", help="kiểm tra cách chấm rank với bước 12; mixed tự kiểm ở bước 15")
     args = parser.parse_args()
+    if args.feedback and (args.source != "sessions" or args.verify or args.score not in ("mixed", "single")):
+        parser.error("--feedback dùng khi phát lại session với --score mixed hoặc single")
     cfg = load_config(args.config)
+    if args.adaptive and (args.feedback != "ask-only" or cfg["split"]["strategy"] != "chronological"
+                          or cfg["streaming"]["tune_mode"] != "earliest"):
+        parser.error("--adaptive cần --feedback ask-only và chia theo thời gian, tune earliest")
     if args.verify:
         run_verify(cfg)
     elif args.source == "log":

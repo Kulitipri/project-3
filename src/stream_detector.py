@@ -20,6 +20,8 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
+from src.pending_feedback import PendingFeedback
+
 UNSEEN, COMPLETION, DEEPLOG = "unseen", "completion", "deeplog"
 UNKNOWN_EVENT = -1  # dòng log không khớp template nào: luôn là sự kiện lạ
 
@@ -35,6 +37,8 @@ class Alert:
     score: float | None = None        # điểm đem so với ngưỡng: hạng (RankScorer) hoặc độ bất ngờ (SurprisalScorer)
     expected: tuple[int, ...] = ()    # 3 sự kiện model chờ đợi nhất (deeplog)
     replicas: int | None = None       # số lần E5 đã thấy (completion)
+    decision_threshold: float | None = None
+    ask: bool = False
     pattern: tuple | None = None      # mẫu dùng để nhận phản hồi (deeplog, chế độ chờ xác nhận)
 
 
@@ -90,14 +94,17 @@ class SurprisalScorer(RankScorer):
 
 
 class StreamDetector:
-    def __init__(self, scorer: RankScorer, seen_events: set[int], replica_event: int, replica_count: int,
+    def __init__(self, scorer: RankScorer | None, seen_events: set[int], replica_event: int, replica_count: int,
                  deadline_sec: float, top_g: float, window_size: int, feedback: bool = False, confirm_events: int = 0,
-                 confirm_seconds: float = 0.0):
+                 confirm_seconds: float = 0.0, rare_events: set[int] | None = None):
+        if scorer is None and rare_events is None:
+            raise ValueError("Cần bộ chấm điểm hoặc tập sự kiện hiếm")
+        self.rare_events = rare_events
         self.scorer, self.seen, self.replica_event = scorer, seen_events, replica_event
         self.replica_count, self.deadline, self.top_g, self.window = replica_count, deadline_sec, top_g, window_size
-        self.history: dict[object, deque] = {}
+        self.history: dict[object, deque | bool] = {}
         self.replicas: dict[object, int] = {}       # chỉ giữ block chưa đủ replica_count lần E5
-        self.timers: list[tuple[float, int, int, object]] = []  # (hạn, 0 = chờ xác nhận / 1 = nhân bản, số thứ tự, block)
+        self.timers: list[tuple[float, int, int, object]] = []  # (hạn, 0 = chờ xác nhận / 1 = nhân bản / 2 = nhóm, số thứ tự, dữ liệu)
         self.fired: dict[object, set[str]] = {}     # thành phần nào đã báo block nào (mỗi thành phần báo 1 lần)
         self.events = 0
         self.use_feedback, self.confirm_events, self.confirm_seconds = feedback, confirm_events, confirm_seconds
@@ -105,9 +112,25 @@ class StreamDetector:
         self.waiting: dict[object, list[list]] = {}                    # trượt đang chờ: [số sự kiện còn thiếu, id, chi tiết]
         self.memory: dict[tuple, list[int]] = {}                       # mẫu → [số lần xác nhận bình thường, bất thường]
         self.miss_id = 0
+        self.groups = None
+
+    def enable_grouping(self, timeout: float, probe=False, hold=True, adaptive=None):
+        if not self.use_feedback or self.scorer is None:
+            raise ValueError("Cần bật chế độ phản hồi DeepLog trước khi gộp")
+        self.groups = PendingFeedback(timeout, probe, hold, adaptive)
+
+    def resolve(self, pattern, owner, time, label):
+        """Gọi sau advance(time), trước sự kiện cùng giây. owner là block đã hỏi."""
+        out = []
+        for block, details in self.groups.close(pattern, owner, label, at=time).items():
+            if block not in self.fired:
+                self._alert(out, block, time, DEEPLOG, pattern=pattern, **details)
+        return out
 
     def feedback(self, pattern: tuple, label: int) -> None:
         """Người vận hành xác nhận một cảnh báo đã phát: label 0 = báo nhầm, 1 = đúng."""
+        if self.groups:
+            raise ValueError("Khi gộp, dùng resolve để xác định đúng câu hỏi và thời điểm trả lời")
         self.memory.setdefault(pattern, [0, 0])[label] += 1
 
     def _pattern(self, block) -> tuple:
@@ -117,9 +140,18 @@ class StreamDetector:
         if block in self.fired:     # luật đã báo block này
             return
         pattern = self._pattern(block)
-        normal, anomalous = self.memory.get(pattern, (0, 0))
-        if normal <= anomalous:
-            self._alert(out, block, time, DEEPLOG, pattern=pattern, **details)
+        if self.groups:
+            send, ask = self.groups.submit(pattern, block, details, at=time, score=details["score"])
+            if self.groups.adaptive is not None:
+                details["decision_threshold"] = self.groups.adaptive.current
+            if ask:
+                self.miss_id += 1
+                heapq.heappush(self.timers, (time + self.groups.timeout, 2, self.miss_id, (pattern, block)))
+        else:
+            normal, anomalous = self.memory.get(pattern, (0, 0))
+            send = ask = normal <= anomalous
+        if send:
+            self._alert(out, block, time, DEEPLOG, pattern=pattern, ask=ask, **details)
 
     def _alert(self, out: list[Alert], block, time: float, component: str, **details) -> None:
         fired = self.fired.setdefault(block, set())
@@ -135,6 +167,9 @@ class StreamDetector:
                 for miss in [w for w in self.waiting.get(block, []) if w[1] == number]:
                     self.waiting[block].remove(miss)
                     self._decide(out, block, due, miss[2])
+            elif kind == 2:
+                pattern, owner = block
+                out.extend(self.resolve(pattern, owner, due, None))
             elif block in self.replicas:
                 self._alert(out, block, due, COMPLETION, replicas=self.replicas.pop(block))
 
@@ -154,7 +189,7 @@ class StreamDetector:
             self.events += 1
             past = self.history.get(block)
             if past is None:
-                past = self.history[block] = deque(maxlen=self.window)
+                past = self.history[block] = deque(maxlen=self.window) if self.scorer is not None else True
                 self.replicas[block] = 0
                 heapq.heappush(self.timers, (time + self.deadline, 1, self.events, block))
             if event not in self.seen:
@@ -163,11 +198,17 @@ class StreamDetector:
                 self.replicas[block] += 1
                 if self.replicas[block] >= self.replica_count:
                     del self.replicas[block]
+            if self.scorer is None:
+                if event in self.rare_events and event in self.seen:
+                    self._alert(out, block, time, "rare", event=event)
+                continue
             if len(past) == self.window:
                 windows.append(tuple(past))
                 scored.append(order)
             # sự kiện không có trong từ vựng: model không biết nó, đưa vào cửa sổ dưới dạng PAD (0)
             past.append(event if event != UNKNOWN_EVENT else 0)
+        if self.scorer is None:
+            return out
         tables = dict(zip(scored, self.scorer.rank_tables(windows))) if windows else {}
 
         # lượt 2: theo thứ tự trong log — DeepLog, và các lần trượt đang chờ xác nhận

@@ -117,3 +117,20 @@ streaming:                   # bước 12-13: phát hiện theo luồng
   feedback_radius_count: 0.03
   feedback_radius_lstm: 0.1
   label_flips: [0.05, 0.1]         # tỉ lệ người vận hành xác nhận sai
+
+week8:
+  group_timeout_sec: 7200     # chờ phản hồi tối đa kể từ câu hỏi đầu tiên
+  extended_timeout_sec: 21600  # đối chứng chờ lâu, chỉ để đo đánh đổi
+  fp_budget_per_hour: 25     # chuẩn hoá trên Normal của tune
+  bootstrap_draws: 2000
+  flip_draws: 20             # số lượt lặp mô phỏng câu trả lời sai
+  cold_windows: 8000
+  cold_batch: 80
+  adaptive:
+    period_sec: 3600
+    history_sec: 21600
+    min_patterns_per_class: 3
+  walk_forward:
+    test_start_hours: [18, 22, 26, 30, 34]  # cửa sổ cuối kết thúc khi hết log
+    tune_hours: 4
+    normal_budget: 5582  # cùng số phiên train + val với tuần 7

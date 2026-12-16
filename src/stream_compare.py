@@ -41,27 +41,42 @@ def unigram_frequencies(sequences) -> np.ndarray:
     """Tần suất chung của từng sự kiện trong session train (cộng 0,1 cho sự kiện chưa gặp)."""
     counts = np.zeros(NUM_EVENTS)
     for s in sequences:
-        np.add.at(counts, s, 1)
+        np.add.at(counts, list(s), 1)
     return (counts + 0.1) / (counts.sum() + 0.1 * NUM_EVENTS)
 
 
-class Stream:
-    """Dữ liệu của một cấu hình: session test, cửa sổ duy nhất, các mảng thời gian. Không chứa quyết định nào."""
+def markov_probability(train, u, window, order):
+    """u gồm các hàng (lịch sử, đích). Hai bước lịch sử tương ứng order=3."""
+    out = np.full(len(u), 1.0 / NUM_EVENTS)
+    for k in range(1, order + 1):
+        full, ctx, kinds = Counter(), Counter(), defaultdict(set)
+        for s in train:
+            for i in range(k - 1, len(s)):
+                key = tuple(s[i - k + 1:i])
+                full[key, s[i]] += 1
+                ctx[key] += 1
+                kinds[key].add(s[i])
+        for j in range(len(u)):
+            key, e = tuple(u[j, window + 1 - k:window].tolist()), int(u[j, window])
+            total = ctx.get(key, 0)
+            if total:
+                lam = total / (total + len(kinds[key]))
+                out[j] = lam * full.get((key, e), 0) / total + (1 - lam) * out[j]
+    return out
 
-    def __init__(self, cfg: dict):
-        paths, hcfg = cfg["paths"], cfg["hybrid"]
+
+class StreamData:
+    """Chấm một tập phiên đã gắn EventTimes, tách khỏi cách chia dữ liệu."""
+
+    def __init__(self, cfg, train, df, stream_end=None):
         self.cfg, self.window = cfg, cfg["model"]["window_size"]
-        context = pd.read_pickle(paths["block_context"])
-        train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
-        replica = load_json(paths["event_index"])[hcfg["replica_event"]]
-        profile = learn_normal_profile(train.merge(context, on="BlockId"), replica)
-        test, self.is_tune, self.is_eval, _ = load_test_with_tune_mask(cfg, cfg["streaming"]["tune_mode"])
-        df = test.merge(context[["BlockId", "EventTimes"]], on="BlockId", how="left")
+        replica = load_json(cfg["paths"]["event_index"])[cfg["hybrid"]["replica_event"]]
+        profile = learn_normal_profile(train, replica)
         self.seqs, self.times, self.y = df["EventSequence"].tolist(), df["EventTimes"].tolist(), df["Label"].to_numpy()
         self.n = len(df)
         self.t0 = np.array([t[0] for t in self.times], dtype=float)
         self.t_end = np.array([t[-1] for t in self.times], dtype=float)
-        self.stream_end, self.deadline = float(self.t_end.max()), profile["deadline_sec"]
+        self.stream_end, self.deadline = float(self.t_end.max() if stream_end is None else stream_end), profile["deadline_sec"]
         self.t_kth = np.array([time_to_kth(s, t, replica, profile["replica_count"]) for s, t in zip(self.seqs, self.times)])
         self.train = train["EventSequence"].tolist()
         self.session_freq = Counter(e for s in self.train for e in set(s))
@@ -114,25 +129,22 @@ class Stream:
 
     def markov(self, order: int) -> np.ndarray:
         """p(đích | order − 1 sự kiện trước), làm trơn Witten–Bell về bậc thấp hơn, ước lượng trên session train."""
-        u, out = self.pairs.numpy(), np.full(len(self.pairs), 1.0 / NUM_EVENTS)
-        for k in range(1, order + 1):
-            full, ctx, kinds = Counter(), Counter(), defaultdict(set)
-            for s in self.train:
-                for i in range(k - 1, len(s)):
-                    key = tuple(s[i - k + 1:i])
-                    full[key, s[i]] += 1
-                    ctx[key] += 1
-                    kinds[key].add(s[i])
-            for j in range(len(u)):
-                key, e = tuple(u[j, self.window + 1 - k:self.window].tolist()), int(u[j, self.window])
-                total = ctx.get(key, 0)
-                if total:
-                    lam = total / (total + len(kinds[key]))
-                    out[j] = lam * full.get((key, e), 0) / total + (1 - lam) * out[j]
-        return out
+        return markov_probability(self.train, self.pairs.numpy(), self.window, order)
 
     def surprisal(self, p: np.ndarray, eps: float) -> np.ndarray:
         return -np.log(np.maximum((1 - eps) * p + eps * self.unigram[self.pairs[:, self.window].numpy()], 1e-30))
+
+
+class Stream(StreamData):
+    """Dữ liệu của các bước dùng một lần chia train, tune và eval."""
+
+    def __init__(self, cfg: dict):
+        paths = cfg["paths"]
+        context = pd.read_pickle(paths["block_context"])[["BlockId", "EventTimes"]]
+        train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])
+        test, self.is_tune, self.is_eval, _ = load_test_with_tune_mask(cfg, cfg["streaming"]["tune_mode"])
+        self.lock_hour = test.attrs["split"]["lock_hour"]
+        super().__init__(cfg, train.merge(context, on="BlockId"), test.merge(context, on="BlockId", how="left"))
 
 
 def feedback(s: Stream, triggers: dict[int, list[int]], immediate: np.ndarray, completion: np.ndarray, hidden: np.ndarray,

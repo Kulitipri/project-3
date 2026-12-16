@@ -194,5 +194,46 @@ class OfflineRuleTests(unittest.TestCase):
         self.assertEqual(ranks["Ranks"][0].tolist(), [9])
 
 
+class PendingTests(unittest.TestCase):
+    def detector(self, **kwargs):
+        detector = make(deadline=20)
+        detector.use_feedback = True
+        detector.enable_grouping(5, **kwargs)
+        return detector
+
+    @staticmethod
+    def submit(detector, block, time):
+        return detector.process(time, [(block, event) for event in [1, 1, 2, 6]])
+
+    def test_answer_or_timeout_releases_only_unreported_blocks(self):
+        for verdict, expected in [(1, ["b"]), (0, []), (None, ["b"])]:
+            d = self.detector()
+            first, = self.submit(d, "a", 0)
+            self.assertTrue(first.ask)
+            self.assertFalse(self.submit(d, "b", 1))
+            self.assertFalse(self.submit(d, "c", 2))
+            self.assertTrue(d.process(3, [("c", UNKNOWN_EVENT)])[0].first)
+            alerts = d.finish(5) if verdict is None else d.resolve(first.pattern, "a", 5, verdict)
+            self.assertEqual([a.block for a in alerts], expected)
+            self.assertFalse(any(a.ask for a in alerts))
+            self.assertFalse(d.finish(10))
+
+    def test_late_answer_cannot_close_a_new_group(self):
+        d = self.detector()
+        first, = self.submit(d, 10, 0)
+        self.submit(d, 11, 6)
+        self.submit(d, 12, 7)
+        self.assertEqual(d.resolve(first.pattern, 10, 8, 1), [])
+        self.assertEqual([a.block for a in d.finish(11)], [12])
+
+    def test_question_sampling_does_not_delay_notifications(self):
+        d = self.detector(probe=True, hold=False)
+        alerts = [self.submit(d, b, 0)[0] for b in range(9)]
+        self.assertEqual([a.block for a in alerts if a.ask], [0, 1, 3, 7])
+        self.assertTrue(all(a.first and a.time == 0 for a in alerts))
+        self.assertFalse(d.resolve(alerts[1].pattern, 1, 1, 0))
+        self.assertFalse(self.submit(d, 20, 2))
+
+
 if __name__ == "__main__":
     unittest.main()
