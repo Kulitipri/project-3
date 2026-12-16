@@ -3,7 +3,9 @@
 Mục tiêu: parse log HDFS → tạo chuỗi sự kiện theo block → train DeepLog (LSTM)
 → phát hiện bất thường bằng luật top-g → so sánh với một phương pháp cổ điển (PCA / Isolation Forest).
 
-**Trạng thái: tuần 7** — sửa ranh giới thời gian giữa tập tune và tập eval cho mọi bước (`src/time_split.py`): tune được
+**Trạng thái: tuần 8** — gộp câu hỏi cho người vận hành trên luồng HDFS (4.512 xuống 472 lượt hỏi, F1 giữ 0,9527), đo độ nhạy
+với năm loại lỗi nhân tạo, tốc độ xử lý, ngưỡng thích nghi, và đánh giá cuốn chiếu 5 lượt có train lại LSTM (bước 18–22).
+Tuần 7: sửa ranh giới thời gian giữa tập tune và tập eval cho mọi bước (`src/time_split.py`): tune được
 chia theo lúc phiên bắt đầu, nhưng nội dung và nhãn của phiên chỉ có khi phiên kết thúc. Nay ở tune sớm nhất, eval chỉ gồm phiên
 bắt đầu sau khi mọi phiên train / val / tune đã kết thúc (giờ 14,37); bước 17 không còn dùng nhãn của phiên eval lúc chọn ngưỡng;
 cảnh báo giả mỗi giờ tính theo khung thời gian thực của từng tập. Đã chạy lại bước 7–17; các số dưới đây là số sau khi sửa.
@@ -82,6 +84,14 @@ project-3/
 │   ├── bgl_prepare.py       # BƯỚC 16a (tuần 6): parse BGL theo thời gian, gom thành chuỗi (cửa sổ toàn hệ thống / midplane)
 │   ├── bgl_compare.py       # BƯỚC 16b (tuần 6): DeepLog 5 seed so với luật hiếm, Markov, PCA, Isolation Forest trên BGL
 │   ├── feedback_novelty.py  # BƯỚC 17 (tuần 6): hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS
+│   ├── pending_feedback.py  # TUẦN 8: gộp câu hỏi theo mẫu khi đang chờ người vận hành trả lời
+│   ├── stream_grouping.py   # BƯỚC 18 (tuần 8): hỏi từng block so với gộp câu hỏi, lặp mô phỏng câu trả lời sai
+│   ├── sequence_injection.py # BƯỚC 19 (tuần 8): năm loại lỗi nhân tạo, DeepLog so với Markov, PCA, luật hiếm
+│   ├── stream_benchmark.py  # BƯỚC 20 (tuần 8): tốc độ và bộ nhớ của từng bộ phát hiện
+│   ├── adaptive_threshold.py # TUẦN 8: ngưỡng cập nhật theo giờ từ phản hồi đã đến
+│   ├── stream_adaptive.py   # BƯỚC 21 (tuần 8): ngưỡng cố định so với ngưỡng thích nghi
+│   ├── walk_forward.py      # BƯỚC 22 (tuần 8): chia cuốn chiếu 5 lượt, train lại LSTM mỗi lượt
+│   ├── walk_ablation.py     # BƯỚC 22 (tuần 8): chọn ngưỡng (giữ mọi cấu hình hoà), đóng góp từng thành phần
 │   ├── block_stats.py       # vị trí, thời gian, nhãn của từng block
 │   └── validate_parsing.py  # so kết quả parse với đáp án Loghub
 ├── outputs/
@@ -89,7 +99,7 @@ project-3/
 │   ├── models/              # checkpoint DeepLog (.pt), không đưa lên GitHub
 │   └── results/             # file JSON/CSV kết quả (mỗi file JSON có mục `meta`: commit, config đã dùng)
 ├── tests/                   # TUẦN 4: kiểm thử tự động (python -m unittest discover -s tests)
-├── scripts/run_pipeline.sh  # chạy bước 1–11 + phân tích lỗi
+├── scripts/run_pipeline.sh  # chạy bước 1–22 + phân tích lỗi (16–17 cần BGL)
 ├── requirements.txt
 └── README.md
 ```
@@ -571,11 +581,129 @@ nguyên nhân vẫn được báo ở lần đầu. Không thêm câu hỏi, kh�
   lấy 187 bỏ sót (khoá "bộ mẫu" dùng chung cho phiên lành và xấu); hỏi theo chuỗi (khoá "số đếm") kèm gộp đạt 0,999 với 206 câu
   hỏi trong eval, 12% bất thường báo muộn ở trễ 1 giờ.
 
+**Tuần 8, HDFS theo thời gian (bước 18–22).** Sau bước 15, chạy từ thư mục gốc. Kết quả lưu riêng ở
+`outputs/results/week8/`. Các lệnh này dùng lại checkpoint và dữ liệu đã parse.
+
+```bash
+source venv/bin/activate
+python -m src.stream_grouping
+python -m src.sequence_injection
+python -m src.stream_adaptive
+python -m src.walk_forward
+for score in mixed single rare; do python -m src.stream_benchmark --score "$score"; done
+python -m src.stream_demo --score single --feedback ask-only --start-hour 0 --speed 0 --max-alerts 20
+```
+
+**Phản hồi mô phỏng.** Trên 453.161 phiên eval, nhãn đúng về sau 1 giờ kể từ lúc muộn hơn giữa kết thúc phiên và lúc hỏi.
+Số lượt hỏi tính trên toàn luồng 569.276 block. Với `ask-only`, khi một mẫu đang chờ, chỉ hỏi thêm khi quy mô nhóm
+tăng gấp đôi. Các cảnh báo vẫn được gửi ngay sau bước chờ xác nhận của tuần 7. Với `hold`, các cảnh báo trùng
+không cần hỏi được giữ tối đa 2 giờ, trừ khi có bằng chứng độc lập hoặc mẫu đã biết xấu.
+
+| Cấu hình trong grouping.csv | F1 | Recall | Báo giả/giờ | Lượt hỏi | Bất thường báo chậm thêm so với cùng model tuần 7 |
+|---|---:|---:|---:|---:|---:|
+| 5 model, tuần 7 (exact) | 0,9527 | 98,32% | 36,7 | 4.512 | 0 |
+| 5 model, gộp và chỉ hỏi lần đầu trong nhóm (group) | 0,9333 | 98,32% | 56,1 | 193 | 1.149 |
+| 5 model, gộp và hỏi thêm (probe) | 0,9527 | 98,32% | 36,7 | 528 | 1.087 |
+| 5 model, chỉ gộp câu hỏi (ask_only) | 0,9527 | 98,32% | 36,7 | 472 | 0 |
+| 1 model seed 42, chỉ gộp câu hỏi | 0,9527 | 98,28% | 36,5 | 457 | 0 |
+| Luật hiếm, chỉ gộp câu hỏi (đối chứng không học sâu) | 0,9531 | 98,39% | 36,7 | 495 | 0 |
+
+Giảm 89,5% lượt hỏi với 5 model, chưa đạt mục tiêu 25 báo giả/giờ. Luật hiếm đạt F1 ngang DeepLog (bỏ sót 176 so với 184).
+
+Khi 10% câu trả lời bị sai, `grouping_flips.csv` lặp mô phỏng 20 lượt. Với 5 model, trung vị vẫn là 184 bỏ sót và 884 báo
+giả. Lượt xấu nhất lên 311 bỏ sót hoặc 1.353 báo giả, trong khi hỏi từng block xấu nhất là 192 và 885. Một câu trả lời sai khi
+gộp ảnh hưởng cả nhóm, nên gộp câu hỏi đổi ít lượt hỏi lấy rủi ro cao hơn khi người vận hành trả lời nhầm.
+
+Các biến thể hỏi thêm được thử sau khi xem kết quả gộp lần đầu. Đoạn sau giờ 26 đã được xem từ tuần trước. Cần dữ liệu mới để xác nhận khả năng khái quát.
+
+**Lỗi nhân tạo.** `injection.csv` so DeepLog, Markov dùng hai sự kiện trước, PCA và luật hiếm. Mỗi chuỗi Normal
+phân biệt có tối đa một biến thể mỗi loại, tính trọng số theo số phiên. Loại chuỗi trùng Normal đã quan sát.
+`new_detection` chỉ tính khi phiên gốc không báo và phiên biến đổi báo. Cả bốn ngưỡng đạt trần 25 báo giả/giờ
+trên tune, cả bốn vượt trần trên eval. `rank_new` chỉ dùng mô tả thứ hạng offline, tính tỷ lệ biến thể mới
+vượt vào nhóm có tối đa 602 phiên Normal đồng điểm hoặc cao hơn.
+
+| Biến đổi | Phiên | Phát hiện mới ở ngưỡng: DeepLog | Markov | PCA | Luật hiếm | `rank_new`: DeepLog | Markov |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Đảo liền kề | 364.414 | 0,942% | 1,960% | 0% | 0% | 0,049% | 0,007% |
+| Đảo cách xa | 428 | 0% | 0% | 0% | 0% | 0% | 0% |
+| Xoá sự kiện | 442.212 | 0,586% | 0,038% | 64,500% | 0% | 0,052% | 0,006% |
+| Lặp sự kiện | 442.212 | 0,122% | 0,018% | 64,737% | 0% | 0% | 0,006% |
+| Chèn sự kiện hiếm | 442.212 | 95,004% | 98,158% | 70,802% | 99,621% | 36,005% | 38,656% |
+| Báo giả/giờ trên eval | | 916,6 | 164,3 | 5.355,8 | 69,9 | | |
+
+Ở ngưỡng cảnh báo, Markov phát hiện đảo liền kề nhiều hơn DeepLog với ít báo giả hơn. DeepLog nhỉnh hơn Markov khi xoá và lặp
+sự kiện, nhưng đi kèm số báo giả cao hơn 5,6 lần. PCA báo giả quá nhiều nên tỷ lệ phát hiện không dùng được. 428 phiên đảo xa
+giữ nguyên tập bộ ba được chấm. Biến đổi nhân tạo kiểm tra độ nhạy với thứ tự, chưa chứng minh được lợi thế vận hành trên lỗi HDFS thật.
+
+**Tốc độ.** Ba lần chạy CPU riêng biệt trên 11.027.141 sự kiện đã parse, không phản hồi. `bench_mixed.json`
+ghi 613 nghìn sự kiện/giây, `bench_single.json` 1,41 triệu và `bench_rare.json` 7,00 triệu. Lần lượt bỏ sót
+1, 2 và 0 phiên trên eval. Bộ nhớ cực đại cả tiến trình lần lượt 2,30, 2,34 và 1,84 GB. Tốc độ phụ thuộc máy và cache.
+
+**Ngưỡng thích nghi (bước 21).** Thử nghiệm dùng cùng chế độ chỉ gộp câu hỏi. Sau mốc khóa 14,37 giờ,
+mỗi giờ xét các phản hồi đã đến trong 6 giờ trước đó. Mỗi mẫu chỉ đóng góp một điểm đại diện. Cần ít nhất
+3 mẫu thuần bình thường và 3 mẫu có nhãn bất thường. Ngưỡng tăng tối đa đến trung vị của nhóm bình thường
+và phải thấp hơn mọi điểm đã xác nhận bất thường trong cửa sổ. Khi thiếu bằng chứng thì trở về ngưỡng gốc.
+Chỉ lọc quyết định DeepLog sau thời gian chờ xác nhận. Không cập nhật trọng số và không thay đổi hai luật.
+
+Với phản hồi đúng trễ 1 giờ, 5 model giảm từ 884 xuống 879 báo giả nhưng tăng từ 184 lên 194 bỏ sót.
+Một model giảm từ 880 xuống 879 báo giả và tăng từ 188 lên 189 bỏ sót. Giữ ngưỡng cố định làm mặc định.
+Thêm `--adaptive` vào lệnh demo có `--feedback ask-only` để thử. Xem `adaptive.csv` để so sánh theo khoảng
+thời gian, độ trễ và nhãn sai, `adaptive_thresholds.csv` để xem các lần cập nhật. Chỉ những block được hỏi
+mới có phản hồi nên không thể suy ra tỷ lệ bỏ sót toàn luồng từ các câu trả lời. Đoạn sau giờ 26 đã được
+xem nhiều lần, chưa đủ để kết luận về khả năng khái quát trên dữ liệu mới.
+
+**Đánh giá cuốn chiếu và đóng góp từng thành phần (bước 22).** Chạy `python -m src.walk_forward` để huấn luyện
+và đánh giá, hoặc thêm `--stage evaluate` để dùng lại 5 checkpoint trong `outputs/models/week8/walk_forward/`.
+Mỗi lượt bắt đầu bằng một LSTM mới (seed 42). Từ các phiên Normal đã kết thúc trước 4 giờ chọn ngưỡng,
+lấy mẫu 5.582 phiên với cùng ngân sách mỗi lượt. Trong đó 558 phiên kết thúc muộn nhất dùng để dừng sớm.
+Giả định có nhãn lịch sử khi phiên kết thúc. Tập chọn ngưỡng chỉ gồm các phiên nằm trọn trong 4 giờ đó.
+
+Mỗi block kiểm tra được tính một lần theo giờ bắt đầu, theo dõi đến hết log. Mỗi lượt đặt lại bộ nhớ phản hồi.
+PCA và Isolation Forest chấm khi phiên kết thúc. DeepLog và Markov bắt đầu chấm từ sự kiện thứ 11.
+Markov chọn bậc trong `markov_orders` (nhìn 1, 2 hoặc 4 sự kiện trước). Số báo giả/giờ tính theo độ dài cửa sổ bắt đầu phiên.
+
+**Cách chọn ngưỡng.** DeepLog, Markov và luật hiếm chọn tham số theo F1 của bộ chấm kèm hai luật trên tập chọn ngưỡng. Tập này
+nhỏ nên nhiều cấu hình hoà điểm. Mọi cấu hình hoà đều được chấm trên tập kiểm tra và báo trung vị, kèm khoảng thấp nhất–cao nhất,
+thay vì lấy cấu hình đứng đầu lưới. PCA và Isolation Forest chọn theo F1 riêng, cùng cách xử lý hoà. Các cấu hình được giữ
+nguyên khi thêm hai luật, chờ xác nhận, phản hồi trễ 1 giờ rồi gộp câu hỏi.
+
+| Cấu hình | F1 trung bình ± độ lệch chuẩn | Khoảng F1 trung bình khi hoà | F1 gộp 391.394 phiên |
+|---|---:|---:|---:|
+| DeepLog xếp hạng, g = 9, không kèm luật | 0,4055 ± 0,0773 | | 0,4246 |
+| DeepLog trộn tần suất, không kèm luật | 0,6783 ± 0,1017 | 0,5099–0,7451 | 0,6273 |
+| Hai luật | 0,7369 ± 0,1599 | | 0,6834 |
+| DeepLog + hai luật | 0,8954 ± 0,1141 | 0,8422–0,9442 | 0,8516 |
+| DeepLog + hai luật + chờ + phản hồi + gộp câu hỏi | 0,9059 ± 0,0961 | 0,8520–0,9551 | 0,8721 |
+| Giữ nguyên bộ phát hiện của lượt đầu, cùng cơ chế phản hồi | 0,9324 ± 0,0399 | 0,9193–0,9529 | 0,9227 |
+| Markov + hai luật + chờ + phản hồi + gộp câu hỏi | 0,8704 ± 0,1465 | 0,8526–0,9549 | 0,8415 |
+| Luật hiếm + hạn nhân bản + chờ + phản hồi + gộp câu hỏi | 0,8990 ± 0,1346 | 0,8572–0,9555 | 0,8931 |
+| PCA | 0,9127 ± 0,0655 | 0,7879–0,9331 | 0,8934 |
+| Isolation Forest | 0,1718 ± 0,1096 | 0,1647–0,1891 | 0,1083 |
+
+F1 trung bình cho mỗi lượt trọng số bằng nhau. F1 gộp tính từ tổng trung vị TP, FP và FN của các lượt. Khoảng F1 của DeepLog,
+Markov và luật hiếm gần trùng nhau, nên phép thử này chưa phân biệt được ba phương pháp. Nguyên nhân là ở lượt 2 và 4 chỉ có 2/253
+và 9/121 bất thường trong tập chọn ngưỡng đủ dài để mô hình chuỗi chấm điểm, vì phiên ngắn dễ nằm trọn trong 4 giờ hơn. Ở lượt 2,
+cả 119 cấu hình DeepLog hoà nhau và cho F1 kiểm tra từ 0,6053 đến 0,9517, nên trung vị của lượt này phụ thuộc lưới tham số. Ở
+lượt 4 có 50/119 cấu hình hoà, F1 từ 0,7446 đến 0,9041.
+
+Giữ nguyên bộ phát hiện của lượt đầu cho ít báo giả hơn (497 so với 1.348) và ít bỏ sót hơn (886,5 so với 1.030,5) so với học và
+chọn lại mỗi lượt. Học lại chỉ tốt hơn ở lượt 3, lượt có nhiều bất thường đủ dài nhất để chọn ngưỡng (899). So với hai luật kèm
+DeepLog, bước chờ làm mất thêm 28 bất thường, phản hồi loại 486 báo giả, gộp câu hỏi giảm số lượt hỏi từ 4.424,5 xuống 353,5 và
+giữ nguyên F1 của DeepLog ở mọi cấu hình.
+
+Kết quả phụ thuộc mốc chia, một seed và dữ liệu HDFS đã xem. Phép thử chưa chứng minh lợi thế trên log mới.
+Không so trực tiếp với F1 của bước 18 vì tập kiểm tra và cách đặt lại phản hồi khác nhau.
+
+Kết quả ở `outputs/results/week8/walk_forward/`. File `folds.csv` ghi ranh giới và số phiên, `metrics.csv` ghi
+từng cấu hình hoà theo lượt (cột `configs` là số cấu hình cho cùng quyết định), `by_fold.csv` lấy trung vị và khoảng F1 mỗi lượt,
+`summary.csv` tổng hợp, còn `ablation.csv` lấy trung vị sau trừ trung vị trước trong cùng một lượt.
+Mỗi thư mục `fold*` có `choices.json` ghi mọi cấu hình hoà và số cấu hình đã thử.
+
 **Bảng kết quả sinh tự động** — `python -m src.report_tables` đọc kết quả của mọi seed, ensemble, hai cách chia, hai cách
 tune và ba cấu hình độ phủ, rồi ghi `outputs/report_tables/` (`tables.md`, `f1_same_training.csv`,
 `operating_all_selected.csv`, ...). Biến thể và ngưỡng chỉ được chọn trên tập tune; script dừng nếu thiếu seed, cách tune
 hoặc chỉ số. `python -m src.audit_results` kiểm tra nguồn gốc (mục `meta`) của các file kết quả và chuyển file không xác
-minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 41 kiểm thử cho các bước chọn ngưỡng,
+minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 59 kiểm thử cho các bước chọn ngưỡng,
 ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian, bộ phát hiện theo luồng, mô phỏng hỏi người
 vận hành (bước 17), ranh giới thời gian giữa tune và eval, và số giờ dùng để tính cảnh báo giả mỗi giờ.
 
@@ -590,4 +718,6 @@ vận hành (bước 17), ranh giới thời gian giữa tune và eval, và số
 | 5 | Phát hiện theo luồng: quy tắc không dùng sự kiện tương lai, demo, chọn ngưỡng có tính độ trễ, cách chấm độ bất ngờ trộn tần suất, phản hồi người vận hành, đối chứng không học sâu (đã xong) |
 | 6 | Bộ log thứ hai (BGL): DeepLog so với phép đếm và Markov theo cùng giao thức; hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS (đã xong) |
 | 7 | Sửa ranh giới thời gian giữa tune và eval ở mọi bước (phát hiện qua review), kiểm thử bất biến, tính lại cảnh báo giả mỗi giờ, chạy lại bước 7–17 (đã xong) |
-| 8 trở đi | Gộp cảnh báo cho bộ phát hiện theo luồng của HDFS (bước 15 cùng lớp lỗi); khi nào học sâu đáng dùng: cài lỗi thứ tự và phụ thuộc xa vào phiên Normal (chỉ dùng mẫu đã biết), so DeepLog với Markov, PCA, luật hiếm; hiệu chỉnh ngưỡng định kỳ; phân tích ghép model khi train 2 giờ đầu |
+| 8 | Gộp câu hỏi và cảnh báo HDFS, thử năm loại lỗi nhân tạo, đo tốc độ một và năm model cùng luật hiếm, thử hiệu chỉnh ngưỡng định kỳ, đánh giá cuốn chiếu và tách đóng góp các thành phần (đã xong) |
+| 9 | Kiểm chứng cơ chế hỏi theo mẫu log mới trên BGL: nhiều mốc chia thời gian, câu trả lời sai và hỏi xác nhận; tổng hợp kết quả |
+| Sau đó | Phân tích ghép model khi train 2 giờ đầu (chuyển từ kế hoạch tuần 8, chưa làm) |

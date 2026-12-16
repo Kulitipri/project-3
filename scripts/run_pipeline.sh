@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Chạy pipeline theo đúng thứ tự (15 bước HDFS + phân tích lỗi; bước 16–17 trên BGL nếu đã tải data/raw/BGL/BGL.log).
+# Chạy pipeline theo đúng thứ tự (bước 1–15 trên HDFS, 16–17 nếu có BGL, 18–22 trên HDFS với config chính).
 # Cách dùng (từ thư mục ~/project-3, đã activate venv):
 #   bash scripts/run_pipeline.sh                      # dùng configs/config.yaml
 #   bash scripts/run_pipeline.sh configs/khac.yaml    # dùng file config khác
@@ -51,4 +51,16 @@ if [ "$CONFIG" = "configs/config.yaml" ] && [ -f data/raw/BGL/BGL.log ]; then
   python -m src.bgl_compare --config configs/config_bgl.yaml
   echo "=== [17] Hỏi người vận hành khi gặp mẫu log mới (BGL và HDFS) ==="
   python -m src.feedback_novelty --config configs/config_bgl.yaml
+fi
+if [ "$CONFIG" = "configs/config.yaml" ]; then
+  echo "=== [18–20] HDFS: gộp cảnh báo, biến đổi chuỗi và đo tốc độ từng cấu hình ==="
+  python -m src.stream_grouping --config "$CONFIG"
+  python -m src.sequence_injection --config "$CONFIG"
+  for score in mixed single rare; do
+    python -m src.stream_benchmark --config "$CONFIG" --score "$score"
+  done
+  echo "=== [21] HDFS: ngưỡng cố định và ngưỡng thích nghi ==="
+  python -m src.stream_adaptive --config "$CONFIG"
+  echo "=== [22] HDFS: đánh giá cuốn chiếu và tách đóng góp từng thành phần ==="
+  python -m src.walk_forward --config "$CONFIG"
 fi
