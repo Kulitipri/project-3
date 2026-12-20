@@ -81,9 +81,8 @@ class Data:
         self.off = np.r_[0, np.cumsum([len(s) for s in seqs])]
 
 
-def load_bgl(cfg, kind) -> Data:
-    b = cfg["bgl"]
-    L = dict(np.load(cfg["paths"]["bgl_interim"] / "lines.npz"))
+def line_data(name: str, L: dict, kind: str, b: dict) -> Data:
+    """Data từ log có nhãn theo dòng (BGL và các log cùng định dạng), chia train / tune / eval theo thứ tự thời gian."""
     raw = make_sequences(L["t"], L["node"], L["key"], L["y"], kind, b)
     # nhãn dòng: lặp lại make_sequences với nhãn làm mã mẫu để lấy nhãn theo đúng thứ tự dòng
     lab = make_sequences(L["t"], L["node"], L["y"], L["y"], kind, b)
@@ -95,7 +94,11 @@ def load_bgl(cfg, kind) -> Data:
     tr = nor[np.unique(np.linspace(0, len(nor) - 1, min(b["max_train_sequences"], len(nor))).astype(int))]
     hist, ev = np.zeros(n, bool), np.zeros(n, bool)
     hist[i1:i2], ev[i2:] = True, True
-    return Data(f"BGL {kind}", [r[0] for r in raw], y, end, tr, hist, ev, line_labels=[r[0] for r in lab])
+    return Data(f"{name} {kind}", [r[0] for r in raw], y, end, tr, hist, ev, line_labels=[r[0] for r in lab])
+
+
+def load_bgl(cfg, kind) -> Data:
+    return line_data("BGL", dict(np.load(cfg["paths"]["bgl_interim"] / "lines.npz")), kind, cfg["bgl"])
 
 
 def load_hdfs() -> Data:
@@ -132,9 +135,20 @@ def best_threshold_exact(s: np.ndarray, always: np.ndarray, y: np.ndarray) -> fl
     return float(sv[o][f.argmax()]) if len(sv) and f.max() > no_alert else float(np.inf)
 
 
-def position_scores(d: Data, cfg) -> tuple[dict, dict]:
-    """({phương pháp: điểm tại từng vị trí, nối phẳng}, {phương pháp: eps đã chọn}); chuỗi trùng nhau chỉ tính một lần.
-    Markov và DeepLog dùng cùng phép trộn tần suất, eps chọn trên hist như bước 15 của HDFS."""
+class PositionModels:
+    """Xác suất tại từng vị trí của Markov và DeepLog, cùng điểm luật hiếm; chuỗi trùng nhau chỉ tính một lần. Chưa chọn eps."""
+
+    def __init__(self, rare, probs: dict, uni, us_off, ix):
+        self.rare, self.probs, self.uni, self.us_off, self.ix = rare, probs, uni, us_off, ix
+
+    def surprise(self, p, eps):
+        return -np.log((1 - eps) * p + eps * self.uni + 1e-12)
+
+    def expand(self, f):
+        return np.concatenate([f[self.us_off[j] : self.us_off[j + 1]] for j in self.ix])
+
+
+def position_models(d: Data, cfg) -> PositionModels:
     keys = np.unique(np.concatenate([d.seqs[i] for i in d.train]))
     vocab, unseen = len(keys) + 2, len(keys) + 1
     lut = np.full(int(d.flat.max()) + 2, unseen)
@@ -147,35 +161,42 @@ def position_scores(d: Data, cfg) -> tuple[dict, dict]:
     df = np.zeros(vocab)
     for i in d.train:
         df[np.unique(lut[d.seqs[i]])] += 1
-    out, eps_of = {}, {}
-    out["luật hiếm"] = np.concatenate([(df[us[j]] <= RARE).astype(float) for j in ix])
+    rare = np.concatenate([(df[us[j]] <= RARE).astype(float) for j in ix])
     wl = [windows_of(s, cfg["model"]["window_size"]) for s in us]
     wins, tr_wins = np.concatenate(wl), np.concatenate([wl[j] for j in tr_u])
     us_off = np.r_[0, np.cumsum([len(s) for s in us])]
     ix = np.array(ix)
     uni = np.bincount(tr_wins[:, -1], minlength=vocab) + 0.1
     uni = (uni / uni.sum())[wins[:, -1]]
-    expand = lambda f: np.concatenate([f[us_off[j] : us_off[j + 1]] for j in ix])
+    probs = {"Markov 2": np.exp(-np.concatenate(markov_positions(us, tr_u, vocab)))}
+    seeds = cfg["robustness"]["seeds"]
+    each = [lstm_positions(wins, tr_wins, vocab, cfg, seed, unseen)[0] for seed in seeds]
+    probs["DeepLog (5 seed)"] = np.mean(each, 0)
+    probs |= {f"DeepLog seed{seed}": p for seed, p in zip(seeds, each)}
+    return PositionModels(rare, probs, uni, us_off, ix)
+
+
+def position_scores(d: Data, cfg) -> tuple[dict, dict]:
+    """({phương pháp: điểm tại từng vị trí, nối phẳng}, {phương pháp: eps đã chọn}).
+    Markov và DeepLog dùng cùng phép trộn tần suất, eps chọn trên hist như bước 15 của HDFS."""
+    pm = position_models(d, cfg)
+    out, eps_of = {"luật hiếm": pm.rare}, {}
     always = d.always if d.always is not None else np.zeros(len(d.seqs), bool)
 
     def mixed(p):
         """Chọn eps (tỉ lệ trộn tần suất) bằng F1 KHÔNG phản hồi tốt nhất trên hist; trả về (eps, độ bất ngờ từng vị trí)."""
         best = None
         for eps in cfg["feedback"]["mix_eps"]:
-            sur = -np.log((1 - eps) * p + eps * uni + 1e-12)
-            sm = np.maximum.reduceat(sur, us_off[:-1])[ix]
+            sur = pm.surprise(p, eps)
+            sm = np.maximum.reduceat(sur, pm.us_off[:-1])[pm.ix]
             t = best_threshold_exact(sm[d.hist], always[d.hist], d.y[d.hist])
             f1 = f1_of(((sm >= t) | always)[d.hist], d.y[d.hist])[0]
             if best is None or f1 > best[0]:
                 best = (f1, eps, sur)
-        return best[1], expand(best[2])
+        return best[1], pm.expand(best[2])
 
-    mk = np.exp(-np.concatenate(markov_positions(us, tr_u, vocab)))
-    eps_of["Markov 2"], out["Markov 2"] = mixed(mk)
-    probs = [lstm_positions(wins, tr_wins, vocab, cfg, seed, unseen)[0] for seed in cfg["robustness"]["seeds"]]
-    eps_of["DeepLog (5 seed)"], out["DeepLog (5 seed)"] = mixed(np.mean(probs, 0))
-    for seed, p in zip(cfg["robustness"]["seeds"], probs):
-        eps_of[f"DeepLog seed{seed}"], out[f"DeepLog seed{seed}"] = mixed(p)
+    for name, p in pm.probs.items():
+        eps_of[name], out[name] = mixed(p)
     logger.info("%s: eps chọn trên hist %s", d.name, eps_of)
     return out, eps_of
 
@@ -185,14 +206,15 @@ def seq_max(d: Data, f: np.ndarray) -> np.ndarray:
 
 
 def simulate(d: Data, f: np.ndarray, th: float, key_kind: str, delay: float, feedback: bool,
-             scope: np.ndarray | None = None, hold: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+             scope: np.ndarray | None = None, hold: bool = False, operator=None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Trả về (cảnh báo theo chuỗi, số câu hỏi đặt ra ở mỗi chuỗi, độ trễ quyết định theo giây). Chỉ xử lý chuỗi thuộc `scope`
     (mặc định hist hoặc ev), theo thứ tự thời gian. Lúc CHỌN tham số phải gọi với scope = d.hist (select_on_hist): chuỗi ngoài
     scope không đặt câu hỏi nào, nên nhãn của chúng không thể chảy vào quyết định. (Bản cũ lọc theo `until` = lúc kết thúc của
     hist; ở HDFS hist kéo dài tới giờ 24,81 nên 56.568 phiên eval lọt vào lúc chọn — sửa 08/12/2026.)
     `hold` (bổ sung 01/12): chuỗi mà mọi lý do chưa "lành" đều ĐANG CHỜ trả lời thì không báo thêm lần nữa, mà gộp vào cảnh báo đã
     gửi cho lý do đó; khi câu trả lời về, "xấu" -> báo chuỗi đó (muộn, ghi độ trễ), "lành" -> bỏ. Lý do mới hoặc đã biết "xấu" vẫn
-    báo ngay. Không dùng thêm nhãn nào: quyết định chỉ chậm lại tới lúc câu trả lời đã có trong mô phỏng cũ."""
+    báo ngay. Không dùng thêm nhãn nào: quyết định chỉ chậm lại tới lúc câu trả lời đã có trong mô phỏng cũ.
+    `operator` (bước 23): hàm nhận nhãn đúng (True = xấu), trả về (câu trả lời, số lượt hỏi); mặc định trả lời đúng, 1 lượt."""
     n = len(d.seqs)
     smax = seq_max(d, f)
     cand = (smax >= th) | (d.always if d.always is not None else False)
@@ -249,7 +271,8 @@ def simulate(d: Data, f: np.ndarray, th: float, key_kind: str, delay: float, fee
                     bad = bool(d.line_labels[i][seq == k[0]].any())
                 else:
                     bad = bool(d.y[i])
-                status[k], asked[i] = None, asked[i] + 1
+                bad, times = operator(bad) if operator else (bad, 1)
+                status[k], asked[i] = None, asked[i] + times
                 cnt += 1
                 heapq.heappush(heap, (d.end[i] + delay, cnt, k, not bad))
     while heap:  # câu trả lời về sau chuỗi cuối: vẫn quyết các chuỗi đang giữ
