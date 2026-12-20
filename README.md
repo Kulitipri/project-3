@@ -3,7 +3,33 @@
 Mục tiêu: parse log HDFS → tạo chuỗi sự kiện theo block → train DeepLog (LSTM)
 → phát hiện bất thường bằng luật top-g → so sánh với một phương pháp cổ điển (PCA / Isolation Forest).
 
-**Trạng thái: tuần 8** — gộp câu hỏi cho người vận hành trên luồng HDFS (4.512 xuống 472 lượt hỏi, F1 giữ 0,9527), đo độ nhạy
+## Kết luận chính (tuần 9)
+
+Hỏi người vận hành về mỗi mẫu log mới, gộp cảnh báo trùng trong lúc chờ, và tự tách nhỏ câu hỏi khi câu trả lời mâu thuẫn. Dùng cùng
+luật hiếm (báo khi gặp mẫu có trong tối đa 5 chuỗi train), cơ chế này tăng F1 ở cả 6/6 phép thử trên ba log siêu máy tính chưa từng dùng
+để phát triển, với giả thuyết khoá trước khi xem nhãn (bước 24). Chấm lại trên 8 đoạn log khác, F1 tăng ở 16/16 phép thử, trung bình từ
+0,673 lên 0,957 (bước 25).
+
+| F1, luật hiếm, gom toàn hệ thống | Không hỏi | Có hỏi |
+|---|---:|---:|
+| Liberty | 0,986 | 1,000 |
+| Spirit | 0,577 | 0,964 |
+| Thunderbird | 0,894 | 0,991 |
+| BGL (dữ liệu phát triển) | 0,210 | 0,960 |
+
+- **Bền khi người vận hành nhầm:** với 5% câu trả lời sai, trường hợp xấu (phân vị 5 của F1) tốt hơn hỏi xác nhận ở 6/6 phép thử (bước 24).
+- **Ổn định theo thời gian:** trên BGL, F1 tăng ở 16/16 lượt đổi mốc với luật hiếm và DeepLog (bước 23).
+- **Một quy tắc cho mọi log:** trên HDFS, F1 từ 0,928 lên 0,985 mà không phải chọn tay cách hỏi.
+- **Vai trò của DeepLog:** trên HDFS, ghép 5 model nâng F1 từ 0,841 lên 0,891 (bước 10). Khi có cơ chế hỏi, luật hiếm đủ tốt và đơn giản hơn:
+  ghép thêm DeepLog không đổi kết quả ở cả 16 phép thử trên đoạn log mới (bước 25).
+- **Phạm vi:** người vận hành là mô phỏng và phải được xem đúng dòng log. Chi phí là số lượt hỏi: trung vị 82 mỗi ngày, cao nhất 393 trên các
+  đoạn log siêu máy tính mới, khoảng 208 mỗi ngày trên HDFS.
+
+## Tiến độ theo tuần
+
+**Tuần 9** — kiểm chứng cơ chế hỏi theo mẫu log mới trên BGL ở 8 mốc thời gian và khi câu trả lời sai (bước 23);
+cơ chế hỏi tự điều chỉnh, kiểm tra một lần trên Liberty, Spirit, Thunderbird (bước 24); ghép với DeepLog và chấm trên 8 đoạn log mới (bước 25).
+Tuần 8: gộp câu hỏi cho người vận hành trên luồng HDFS (4.512 xuống 472 lượt hỏi, F1 giữ 0,9527), đo độ nhạy
 với năm loại lỗi nhân tạo, tốc độ xử lý, ngưỡng thích nghi, và đánh giá cuốn chiếu 5 lượt có train lại LSTM (bước 18–22).
 Tuần 7: sửa ranh giới thời gian giữa tập tune và tập eval cho mọi bước (`src/time_split.py`): tune được
 chia theo lúc phiên bắt đầu, nhưng nội dung và nhãn của phiên chỉ có khi phiên kết thúc. Nay ở tune sớm nhất, eval chỉ gồm phiên
@@ -41,6 +67,7 @@ project-3/
 │   ├── config.yaml          # toàn bộ đường dẫn + tham số (đọc qua src/config.py)
 │   ├── config_random.yaml   # TUẦN 4: như trên nhưng chia random, kết quả ghi vào thư mục riêng
 │   ├── config_bgl.yaml      # TUẦN 6: đường dẫn + tham số cho bộ BGL
+│   ├── config_hpc.yaml      # TUẦN 9: ba log siêu máy tính và tham số cơ chế hỏi
 │   ├── drain3_bgl.ini       # TUẦN 6: Drain3 cho BGL (che mã node, hex, đường dẫn, số)
 │   ├── drain3_basic.ini     # TUẦN 1: Drain3 cơ bản, chỉ che mã block, IP, con số
 │   └── drain3.ini           # TUẦN 2: Drain3 đã chỉnh cho HDFS_v1 (29 template)
@@ -92,6 +119,13 @@ project-3/
 │   ├── stream_adaptive.py   # BƯỚC 21 (tuần 8): ngưỡng cố định so với ngưỡng thích nghi
 │   ├── walk_forward.py      # BƯỚC 22 (tuần 8): chia cuốn chiếu 5 lượt, train lại LSTM mỗi lượt
 │   ├── walk_ablation.py     # BƯỚC 22 (tuần 8): chọn ngưỡng (giữ mọi cấu hình hoà), đóng góp từng thành phần
+│   ├── feedback_robustness.py # BƯỚC 23 (tuần 9): cơ chế hỏi theo mẫu ở 8 mốc thời gian và khi câu trả lời sai (BGL)
+│   ├── adaptive_questions.py # TUẦN 9: cơ chế hỏi tự điều chỉnh (hỏi lại, phân biệt trả lời nhầm và mẫu lẫn hai loại)
+│   ├── hpc_prepare.py       # BƯỚC 24a (tuần 9): đọc Liberty, Spirit, Thunderbird
+│   ├── hpc_compare.py       # BƯỚC 24b (tuần 9): kiểm tra cuối trên ba log mới, giả thuyết khoá trước
+│   ├── template_semantics.py # BƯỚC 24c (tuần 9): mô hình ngôn ngữ đoán câu trả lời cho mẫu mới
+│   ├── hybrid_questions.py  # TUẦN 9: ghép luật hiếm với mô hình chuỗi trong cơ chế hỏi
+│   ├── hybrid_compare.py    # BƯỚC 25 (tuần 9): chấm bộ ghép trên 8 đoạn log chưa dùng
 │   ├── block_stats.py       # vị trí, thời gian, nhãn của từng block
 │   └── validate_parsing.py  # so kết quả parse với đáp án Loghub
 ├── outputs/
@@ -99,7 +133,7 @@ project-3/
 │   ├── models/              # checkpoint DeepLog (.pt), không đưa lên GitHub
 │   └── results/             # file JSON/CSV kết quả (mỗi file JSON có mục `meta`: commit, config đã dùng)
 ├── tests/                   # TUẦN 4: kiểm thử tự động (python -m unittest discover -s tests)
-├── scripts/run_pipeline.sh  # chạy bước 1–22 + phân tích lỗi (16–17 cần BGL)
+├── scripts/run_pipeline.sh  # chạy bước 1–24 + phân tích lỗi (16, 17, 23 cần BGL, 24 cần ba log HPC4; bước 25 chạy riêng)
 ├── requirements.txt
 └── README.md
 ```
@@ -187,6 +221,12 @@ python -m unittest discover -s tests               # kiểm thử
 python -m src.bgl_prepare --config configs/config_bgl.yaml       # BƯỚC 16a (~2 phút, parse BGL.log)
 python -m src.bgl_compare --config configs/config_bgl.yaml       # BƯỚC 16b (~6 phút, 5 seed × 2 cách gom)
 python -m src.feedback_novelty --config configs/config_bgl.yaml  # BƯỚC 17 (~20 phút; cần bước 16a và bước 8a của HDFS)
+python -m src.feedback_robustness --config configs/config_bgl.yaml  # BƯỚC 23 (~30 phút, train 90 model nhỏ; cần bước 16a)
+# BƯỚC 24: tải liberty2.gz, spirit2.gz, tbird2.gz từ https://www.usenix.org/cfdr-data vào data/raw/HPC4/ (3,6 GB)
+python -m src.hpc_prepare         # 24a (~5 phút; cần bước 16a)
+python -m src.hpc_compare         # 24b (~40 phút)
+python -m src.template_semantics  # 24c (~1 phút; cần pip install sentence-transformers)
+python -m src.hpc_prepare --later && python -m src.hybrid_compare  # BƯỚC 25 (vài giờ; thêm --resume để chạy tiếp)
 ```
 
 Hoặc chạy bước 1–15 và phân tích lỗi liên tiếp: `bash scripts/run_pipeline.sh` (có `data/raw/BGL/BGL.log` thì chạy thêm bước 16–17).
@@ -699,13 +739,141 @@ từng cấu hình hoà theo lượt (cột `configs` là số cấu hình cho c
 `summary.csv` tổng hợp, còn `ablation.csv` lấy trung vị sau trừ trung vị trước trong cùng một lượt.
 Mỗi thư mục `fold*` có `choices.json` ghi mọi cấu hình hoà và số cấu hình đã thử.
 
+**Kiểm chứng cơ chế hỏi theo mẫu (bước 23, tuần 9)** — `outputs/results/bgl/robust_rolling.csv`, `robust_answers.csv`, `robust.json`.
+Cơ chế lấy nguyên từ bước 17: khoá "mẫu", trễ 24 giờ, gộp cảnh báo trong lúc chờ. Giao thức và tiêu chí nằm trong docstring của
+`src/feedback_robustness.py`. Luật hiếm đã được thử thăm dò trước khi viết giao thức, nên tiêu chí là phép kiểm cho Markov và DeepLog.
+
+*Đổi mốc thời gian.* Tám mốc từ 20% đến 90% log. Mỗi lượt train trên phần trước, chọn ngưỡng trên 10% kế tiếp, chấm trên 10% sau
+mốc, train lại DeepLog 5 seed. F1 trung bình 8 lượt, trong ngoặc là lượt thấp nhất:
+
+| Cách gom | Phương pháp | Không hỏi | Hỏi | Hỏi + gộp | Số lượt tăng | Báo giả, tổng 8 lượt | Bỏ sót, tổng 8 lượt |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Toàn hệ thống | Luật hiếm | 0,324 | 0,639 | 0,898 (0,731) | 8/8 | 11.791 → 92 | 20 → 114 |
+| Toàn hệ thống | Markov bậc 2 | 0,467 | 0,585 | 0,881 (0,731) | 7/8 | 8.632 → 122 | 87 → 114 |
+| Toàn hệ thống | DeepLog 5 seed | 0,253 | 0,484 | 0,880 (0,731) | 8/8 | 5.314 → 128 | 1.034 → 115 |
+| Midplane | Luật hiếm | 0,587 | 0,822 | 0,972 (0,900) | 8/8 | 17.053 → 154 | 23 → 210 |
+| Midplane | Markov bậc 2 | 0,647 | 0,813 | 0,972 (0,900) | 8/8 | 14.003 → 151 | 60 → 199 |
+| Midplane | DeepLog 5 seed | 0,610 | 0,803 | 0,973 (0,892) | 8/8 | 14.686 → 184 | 492 → 36 |
+
+- Tiêu chí A đạt (ít nhất 7/8 lượt ở cả hai cách gom). Lượt duy nhất không tăng là Markov ở mốc 50% toàn hệ thống: 0,960 và 0,958.
+- Hai lượt thấp nhất của toàn hệ thống là mốc 20% và 30%, mỗi lượt chỉ có 41–42 chuỗi bất thường.
+- Với luật hiếm và Markov, cơ chế đổi nhiều báo giả lấy một ít bỏ sót, do mẫu đã được trả lời "lành" về sau xuất hiện trong chuỗi bất thường.
+- Ở midplane, DeepLog bỏ sót ít hơn hai phương pháp kia (36 so với 199 và 210). Phần lớn chênh lệch đến từ một lượt (mốc 40%: 0 so với
+  137), nên đây là quan sát, chưa phải kết luận.
+
+*Câu trả lời sai.* Cấu hình chính của bước 17, 100 lần mô phỏng mỗi dòng, 5% câu trả lời sai. "Xác nhận": hai người trả lời, khác nhau
+thì hỏi người thứ ba. Mỗi ô là trung vị F1, trong ngoặc là phân vị 5:
+
+| Cách gom | Phương pháp | Trả lời đúng | Hỏi một lần | Xác nhận, sai độc lập | Xác nhận, một nửa số sai lặp lại | Lượt hỏi |
+|---|---|---:|---:|---:|---:|---:|
+| Toàn hệ thống | Luật hiếm | 0,960 | 0,842 (0,413) | 0,959 (0,879) | 0,870 (0,474) | 295 → 618 |
+| Toàn hệ thống | Markov bậc 2 | 0,867 | 0,791 (0,563) | 0,867 (0,831) | 0,827 (0,387) | 161 → 337 |
+| Toàn hệ thống | DeepLog 5 seed | 0,883 | 0,806 (0,478) | 0,883 (0,787) | 0,827 (0,499) | 250 → 524 |
+| Midplane | Luật hiếm | 0,994 | 0,947 (0,678) | 0,994 (0,970) | 0,980 (0,731) | 251 → 526 |
+| Midplane | Markov bậc 2 | 0,996 | 0,898 (0,696) | 0,996 (0,846) | 0,947 (0,696) | 333 → 698 |
+| Midplane | DeepLog 5 seed | 0,996 | 0,921 (0,684) | 0,996 (0,870) | 0,942 (0,696) | 332 → 696 |
+
+- Tiêu chí B đạt: hỏi xác nhận đưa trung vị F1 về mức trả lời đúng, đổi lại khoảng gấp đôi số lượt hỏi.
+- Hiệu quả này cần người trả lời độc lập với nhau. "Một nửa số sai lặp lại" là trường hợp người sau có xác suất 50% chép câu trả lời
+  của người đầu; khi đó xác nhận chỉ khắc phục được một phần. Kết quả ở 2% và 10% có trong `robust_answers.csv`.
+- Câu hỏi phải kèm dòng log mang mẫu. Nếu chỉ trả lời theo nhãn của cả chuỗi 100 dòng, F1 toàn hệ thống của luật hiếm, Markov, DeepLog là
+  0,610 / 0,804 / 0,627, còn midplane là 0,966 / 0,857 / 0,850.
+- Nhãn BGL gần như quyết định theo mẫu log, nên các số trên là cận trên cho hệ thống thật. BGL đã được dùng từ tuần 6, nên đây là kiểm
+  chứng theo thời gian trong cùng một bộ log, chưa phải trên bộ log mới.
+
+**Cơ chế hỏi tự điều chỉnh và kiểm tra cuối trên ba log mới (bước 24, tuần 9)** — `outputs/results/hpc4/{compare.csv,compare.json,semantics.json}`.
+Bước 23 cho thấy hai điểm yếu: câu trả lời sai không bao giờ được xem lại, và mỗi bộ log phải chọn tay khoá hỏi. `src/adaptive_questions.py`
+dùng một quy tắc cho mọi log: bắt đầu bằng câu hỏi thô nhất (theo mẫu) cho hai người; hỏi lại khi mẫu xuất hiện gấp 10 lần; khi câu trả lời
+mâu thuẫn thì hỏi lại đúng trường hợp cũ. Nếu câu trả lời cũ tự đổi thì đó là nhầm, nếu cả hai phía đứng vững thì tách câu hỏi xuống mức mịn hơn.
+
+Cơ chế và tham số chọn trên BGL và HDFS. Giả thuyết được viết và khoá trước khi xem nhãn của ba log Liberty, Spirit, Thunderbird
+(USENIX CFDR, Oliner và Stearley 2007). Mỗi log dùng một đoạn 10 triệu dòng liền nhau, chọn theo quy tắc cố định; chấm một lần.
+
+F1 khi không hỏi → hỏi tự điều chỉnh, trễ trả lời 24 giờ; cột cuối là số lượt hỏi mỗi ngày của luật hiếm:
+
+| Log | Luật hiếm | Markov bậc 2 | DeepLog 5 seed | Lượt hỏi/ngày |
+|---|---:|---:|---:|---:|
+| Liberty, toàn hệ thống | 0,986 → 1,000 | 0,891 → 0,898 | 0,821 → 0,828 | 9 |
+| Liberty, theo máy | 0,990 → 0,999 | 0,996 → 0,717 | 0,995 → 0,696 | 8 |
+| Spirit, toàn hệ thống | 0,577 → 0,964 | 0,641 → 0,968 | 0,581 → 0,957 | 18 |
+| Spirit, theo máy | 0,480 → 0,968 | 0,236 → 0,887 | 0,536 → 0,928 | 19 |
+| Thunderbird, toàn hệ thống | 0,894 → 0,991 | 0,914 → 0,990 | 0,813 → 0,986 | 47 |
+| Thunderbird, theo máy | 0,244 → 0,828 | 0,443 → 0,767 | 0,424 → 0,821 | 91 |
+
+Luật hiếm khi 5% câu trả lời sai và một nửa số lần hỏi lại cùng trường hợp lặp lại kết quả cũ: trung vị F1, trong ngoặc là phân vị 5 của 50 lần mô phỏng:
+
+| Log | Hỏi một lần | Hỏi xác nhận | Tự điều chỉnh |
+|---|---:|---:|---:|
+| Liberty, toàn hệ thống | 0,998 (0,973) | 0,998 (0,542) | 0,999 (0,996) |
+| Liberty, theo máy | 0,998 (0,134) | 0,999 (0,997) | 0,999 (0,999) |
+| Spirit, toàn hệ thống | 0,941 (0,580) | 0,947 (0,667) | 0,949 (0,908) |
+| Spirit, theo máy | 0,925 (0,650) | 0,942 (0,648) | 0,949 (0,827) |
+| Thunderbird, toàn hệ thống | 0,981 (0,488) | 0,984 (0,949) | 0,984 (0,960) |
+| Thunderbird, theo máy | 0,585 (0,323) | 0,671 (0,397) | 0,699 (0,424) |
+
+| Giả thuyết (cần ít nhất 5/6 ô) | Luật hiếm | Markov | DeepLog |
+|---|---|---|---|
+| H1: F1 cao hơn không hỏi, KTC 95% không chứa 0 | 6/6 đạt | 4/6 không đạt | 5/6 đạt |
+| H2: bền hơn hỏi xác nhận khi trả lời sai | 6/6 đạt | 5/6 đạt | 6/6 đạt |
+| H3: không kém hỏi một lần quá 0,01 khi trả lời đúng | 6/6 đạt | 6/6 đạt | 6/6 đạt |
+
+- HDFS (dữ liệu phát triển): cùng quy tắc, không chọn khoá riêng, F1 từ 0,928 lên 0,985, đổi lại 211 lượt hỏi trong một ngày eval.
+- Khi câu trả lời luôn đúng, trên ba log mới cơ chế này ngang hỏi một lần; lợi ích là bền hơn khi có câu trả lời sai. Số lượt hỏi gấp khoảng 2,2–3,3 lần với luật hiếm.
+- Thunderbird theo máy là ô khó nhất: F1 0,828, 91 lượt hỏi mỗi ngày, 48% bất thường bắt được báo muộn.
+- Liberty theo máy, DeepLog và Markov giảm từ khoảng 0,995 xuống 0,70 khi có hỏi (cả ba cách hỏi). Kiểm tra với Markov: 13.735/13.846 chuỗi bỏ
+  sót do mô hình đánh dấu dòng lành đứng cạnh dòng lỗi, người vận hành trả lời "lành" và cả chuỗi không báo nữa. Luật hiếm hỏi đúng dòng
+  mang mẫu mới nên không gặp. Thăm dò sau khi xem kết quả: buộc hỏi thêm mọi mẫu hiếm thì Markov đạt 0,999 ở ô này.
+- DeepLog so với luật hiếm: khi có hỏi, luật hiếm bằng hoặc cao hơn ở cả 6 ô. Khi không có người vận hành và gom theo máy, DeepLog cao hơn ở cả ba
+  log (+0,005 [0,002; 0,102], +0,055 [0,020; 0,094], +0,170 [0,088; 0,227]); đây là quan sát, không được xác nhận khi chấm lại ở bước 25 (G5).
+- Mô hình ngôn ngữ đoán trước câu trả lời cho mẫu mới (bước 24c): AUC của all-mpnet-base-v2 so với TF-IDF ký tự là 0,806 / 0,783 (Liberty), 0,904 /
+  0,846 (Spirit), 0,973 / 0,931 (Thunderbird). Giả thuyết H4 chưa đạt: hiệu +0,039 [−0,009; 0,099], vì mỗi log chỉ có 3–7 mẫu xấu để chấm.
+
+**Ghép luật hiếm với DeepLog, chấm trên 8 đoạn log mới (bước 25, tuần 9)** — `outputs/results/hpc4/{hybrid.csv,hybrid.json}`. Lỗi ở Liberty theo
+máy (bước 24) đến từ việc hỏi về dòng lành đứng cạnh dòng lỗi. `src/hybrid_questions.py` luôn hỏi mọi mẫu hiếm; mô hình chuỗi chỉ thêm lý do ở
+mẫu đã quen, và chỉ được bật khi giảm lỗi có ý nghĩa trên tune (kiểm định dấu 5%). Giả thuyết khoá trước khi chấm 8 đoạn 10 triệu dòng chưa dùng.
+Trước khi có kết quả, quy tắc chọn đoạn được thêm điều kiện dài ít nhất 5 ngày, vì các đoạn Liberty kế tiếp chỉ dài 1–3 ngày, không đủ cho câu trả
+lời trễ 24 giờ. Số sau tên log là thứ tự đoạn 10 triệu dòng.
+
+| Đoạn | Luật hiếm, không hỏi | Luật hiếm, có hỏi | DeepLog, có hỏi | DeepLog + luật hiếm, có hỏi | Lượt hỏi/ngày (luật hiếm) |
+|---|---:|---:|---:|---:|---:|
+| Liberty 18, toàn hệ thống | 0,973 | 0,999 | 0,999 | 0,999 | 215 |
+| Liberty 18, theo máy | 0,970 | 0,998 | 0,930 | 0,998 | 174 |
+| Liberty 9, toàn hệ thống | 1,000 | 1,000 | 0,998 | 1,000 | 238 |
+| Liberty 9, theo máy | 0,945 | 1,000 | 0,999 | 1,000 | 87 |
+| Spirit 12, toàn hệ thống | 0,049 | 0,873 | 0,873 | 0,873 | 77 |
+| Spirit 12, theo máy | 0,095 | 0,935 | 0,934 | 0,935 | 33 |
+| Spirit 13, toàn hệ thống | 0,657 | 0,963 | 0,938 | 0,963 | 23 |
+| Spirit 13, theo máy | 0,493 | 0,967 | 0,868 | 0,967 | 22 |
+| Spirit 14, toàn hệ thống | 0,423 | 0,803 | 0,710 | 0,803 | 34 |
+| Spirit 14, theo máy | 0,418 | 0,811 | 0,541 | 0,811 | 36 |
+| Thunderbird 1, toàn hệ thống | 0,929 | 1,000 | 0,984 | 1,000 | 33 |
+| Thunderbird 1, theo máy | 0,646 | 0,998 | 0,950 | 0,998 | 35 |
+| Thunderbird 2, toàn hệ thống | 0,844 | 0,999 | 0,999 | 0,999 | 331 |
+| Thunderbird 2, theo máy | 0,470 | 0,995 | 0,993 | 0,995 | 393 |
+| Thunderbird 3, toàn hệ thống | 0,884 | 0,998 | 0,991 | 0,998 | 198 |
+| Thunderbird 3, theo máy | 0,966 | 0,980 | 0,978 | 0,980 | 194 |
+| **Trung bình** | **0,673** | **0,957** | 0,918 | 0,957 | |
+
+| Giả thuyết | Hiệu F1 trung bình [KTC 95% theo đoạn] | Kết quả |
+|---|---|---|
+| G1: luật hiếm, có hỏi hơn không hỏi | +0,285 [0,128; 0,469], tăng 16/16 ô | Đạt |
+| G2: ghép không kém luật hiếm, và hơn DeepLog đứng riêng | +0,039 [0,009; 0,085] so với DeepLog | Đạt |
+| G3: DeepLog thêm được gì cho luật hiếm | 0 ở cả 16 ô | Không đạt |
+| G4: phần thêm thuộc về học sâu (so với Markov) | 0 ở cả 16 ô | Không đạt |
+| G5: không có người vận hành, theo máy, DeepLog hơn luật hiếm | +0,020 [−0,041; 0,088], tăng 7/8 ô | Không đạt |
+
+- Ở cả 16 ô, phần chọn trên tune đều tắt DeepLog và Markov, nên bộ ghép trùng với luật hiếm. G2 đạt là nhờ luật hiếm. Trên dữ liệu phát triển, mô
+  hình chỉ được bật ở BGL theo midplane (bỏ sót 62 → 22 với DeepLog, 62 → 20 với Markov).
+- Số lượt hỏi là chi phí chính: từ 22 đến 393 mỗi ngày, trung vị 82, vì mỗi mẫu mới hỏi hai người và mỗi đoạn chỉ học trên vài ngày đầu.
+- Spirit 14 là đoạn thấp nhất (0,80–0,81): chỉ có 131–159 chuỗi bất thường, nên 61–78 báo giả ở lần đầu gặp mẫu mới kéo F1 xuống; không bỏ sót chuỗi nào.
+
 **Bảng kết quả sinh tự động** — `python -m src.report_tables` đọc kết quả của mọi seed, ensemble, hai cách chia, hai cách
 tune và ba cấu hình độ phủ, rồi ghi `outputs/report_tables/` (`tables.md`, `f1_same_training.csv`,
 `operating_all_selected.csv`, ...). Biến thể và ngưỡng chỉ được chọn trên tập tune; script dừng nếu thiếu seed, cách tune
 hoặc chỉ số. `python -m src.audit_results` kiểm tra nguồn gốc (mục `meta`) của các file kết quả và chuyển file không xác
-minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 59 kiểm thử cho các bước chọn ngưỡng,
+minh được vào thư mục archive (không xoá). `python -m unittest discover -s tests` chạy 82 kiểm thử cho các bước chọn ngưỡng,
 ngân sách cảnh báo giả, chia nhóm sự kiện lạ, thiết kế độ phủ thời gian, bộ phát hiện theo luồng, mô phỏng hỏi người
-vận hành (bước 17), ranh giới thời gian giữa tune và eval, và số giờ dùng để tính cảnh báo giả mỗi giờ.
+vận hành (bước 17 và 23), ranh giới thời gian giữa tune và eval, và số giờ dùng để tính cảnh báo giả mỗi giờ.
 
 ## 6. Kế hoạch
 
@@ -719,5 +887,5 @@ vận hành (bước 17), ranh giới thời gian giữa tune và eval, và số
 | 6 | Bộ log thứ hai (BGL): DeepLog so với phép đếm và Markov theo cùng giao thức; hỏi người vận hành khi gặp mẫu log mới, trên BGL và HDFS (đã xong) |
 | 7 | Sửa ranh giới thời gian giữa tune và eval ở mọi bước (phát hiện qua review), kiểm thử bất biến, tính lại cảnh báo giả mỗi giờ, chạy lại bước 7–17 (đã xong) |
 | 8 | Gộp câu hỏi và cảnh báo HDFS, thử năm loại lỗi nhân tạo, đo tốc độ một và năm model cùng luật hiếm, thử hiệu chỉnh ngưỡng định kỳ, đánh giá cuốn chiếu và tách đóng góp các thành phần (đã xong) |
-| 9 | Kiểm chứng cơ chế hỏi theo mẫu log mới trên BGL: nhiều mốc chia thời gian, câu trả lời sai và hỏi xác nhận; tổng hợp kết quả |
+| 9 | Kiểm chứng cơ chế hỏi theo mẫu log mới trên BGL: 8 mốc chia thời gian, câu trả lời sai và hỏi xác nhận; cơ chế hỏi tự điều chỉnh, kiểm tra cuối trên Liberty, Spirit, Thunderbird (đã xong) |
 | Sau đó | Phân tích ghép model khi train 2 giờ đầu (chuyển từ kế hoạch tuần 8, chưa làm) |
