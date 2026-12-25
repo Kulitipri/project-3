@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Chạy pipeline theo đúng thứ tự (bước 1–15 trên HDFS, 16, 17 và 23 nếu có BGL, 18–22 trên HDFS với config chính).
+# Chạy pipeline theo đúng thứ tự: bước 1–15 trên HDFS, 16, 17 và 23 nếu có BGL, 18–22 trên HDFS với config chính,
+# 24 nếu có thêm ba log HPC4. Bước 25 và 26 chạy lâu nên gọi riêng, xem README.
 # Cách dùng (từ thư mục ~/project-3, đã activate venv):
 #   bash scripts/run_pipeline.sh                      # dùng configs/config.yaml
 #   bash scripts/run_pipeline.sh configs/khac.yaml    # dùng file config khác

@@ -1,6 +1,8 @@
 # Ba log siêu máy tính dùng làm kiểm tra cuối (tuần 9). Tham số model, chọn eps và cách gom lấy nguyên từ config_bgl.yaml.
 seed: 42
 paths:
+  review_results: outputs/results/review
+  review_interim: data/interim/review
   hpc_raw: data/raw/HPC4
   hpc_interim: data/interim/hpc4
   bgl_interim: data/interim/bgl
@@ -35,3 +37,19 @@ adaptive:          # chọn trên BGL và HDFS, khoá trước khi mở ba log m
 hybrid:            # bước 25, khoá trước khi đọc các đoạn log mới
   blocks_per_system: 3
   min_days: 5         # thêm 16/12 sau khi thấy độ dài đoạn, trước khi có kết quả (xem src/hybrid_compare.py)
+review:
+  caps: [0, 64, 128, 256, 384, 512, 768, 1024]
+  primary: 512
+  confirm_initial_pct: 35
+  confirm_max_pct: 40
+  verify_at: 5
+  extra_at: 50
+  draws: 200
+  min_saving: 0.30
+  median_loss: 0.01
+  p5_loss: 0.02
+  low_f1: 0.8
+  scenarios: [clean, iid, common]
+  block_lines: 5000000
+  raw_lines: {liberty: 265569231, spirit: 272298969, thunderbird: 211212192}
+  scored: {liberty: [4, 9, 18], spirit: [0, 12, 13, 14], thunderbird: [0, 1, 2, 3]}

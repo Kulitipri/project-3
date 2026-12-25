@@ -25,7 +25,7 @@ logger = get_logger(__name__)
 
 # Bảng màu tham chiếu (đã kiểm tra mù màu bằng validate_palette.js) — mỗi phương pháp giữ 1 màu cố định
 COLORS = {"deeplog": "#2a78d6", "rules": "#eb6834", "hybrid": "#1baf7a", "end_of_session": "#eda100"}
-INK, INK_2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
+INK, INK_2, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 LABELS = {
     "pca": "PCA", "pca_train_normal": "PCA", "iforest": "Isolation Forest", "deeplog": "DeepLog",
     "rule_unseen": "Luật: sự kiện lạ", "rule_completion": "Luật: nhân bản đúng hạn",

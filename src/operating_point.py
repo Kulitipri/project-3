@@ -83,7 +83,7 @@ def eval_row(y: np.ndarray, pred: np.ndarray, hours: float, budget: float) -> di
 
 def prepare(cfg: dict, tune_mode: str, ranks_dir: Path) -> dict:
     """Dựng mọi thứ cần cho việc chọn: nhãn, mặt nạ tune, điểm DeepLog, 2 luật, số giờ — giống hybrid_detect.py."""
-    paths, hcfg, sel = cfg["paths"], cfg["hybrid"], cfg["select"]
+    paths, hcfg = cfg["paths"], cfg["hybrid"]
     replica_event = load_json(paths["event_index"])[hcfg["replica_event"]]
     context = pd.read_pickle(paths["block_context"])
     train = pd.concat([pd.read_pickle(paths["splits_dir"] / f"{n}.pkl") for n in ("train", "val")])

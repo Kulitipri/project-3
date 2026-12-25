@@ -115,7 +115,7 @@ def main() -> None:
     parser.add_argument("--config", default="configs/config.yaml")
     args = parser.parse_args()
     cfg = load_config(args.config)
-    paths, scfg, hcfg, sel = cfg["paths"], cfg["streaming"], cfg["hybrid"], cfg["select"]
+    paths, scfg, hcfg = cfg["paths"], cfg["streaming"], cfg["hybrid"]
     results_dir, out_dir = paths["results_dir"], paths["results_dir"] / "stream"
     window, mode = cfg["model"]["window_size"], scfg["tune_mode"]
     offline = load_json(out_dir / "offline.json")

@@ -158,7 +158,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = load_config(args.config)
-    paths, hcfg, sel = cfg["paths"], cfg["hybrid"], cfg["select"]
+    paths, hcfg = cfg["paths"], cfg["hybrid"]
     results_dir = paths["results_dir"]
     replica_event = load_json(paths["event_index"])[hcfg["replica_event"]]
 
