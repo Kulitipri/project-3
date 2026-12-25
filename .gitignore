@@ -16,8 +16,9 @@ outputs/archive_*/
 # macOS
 .DS_Store
 
-# Báo cáo Word (không đưa lên GitHub)
+# Báo cáo Word và slide (không đưa lên GitHub)
 *.docx
+*.pptx
 ~$*
 data/
 

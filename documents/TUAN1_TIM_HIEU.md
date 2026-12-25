@@ -2,7 +2,7 @@
 
 Ghi chú lại những gì đã tìm hiểu trong tuần 1. Tuần này chưa xây dựng mô hình. Mục tiêu là đặt bài toán
 cho rõ, chốt phạm vi và chọn cách làm cho các tuần sau. Phần code duy nhất của tuần là script khảo sát
-bộ mẫu HDFS_2k (`src/explore_hdfs_2k.py`, xem README mục 4).
+bộ mẫu HDFS_2k (`src/explore_hdfs_2k.py`).
 
 ## 1. Bài toán
 
