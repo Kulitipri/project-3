@@ -1,0 +1,7 @@
+system,kind,scenario,runs,changed,f1_changed,saved,distinct,hit_total,hit_confirm,fp_sum,fp_with_unknown_sum,unknown,max_confirm,min_confirm
+BGL,global,clean,1,1,0,7.0,295.0,0,1,54,0.0,0.0,204.0,204.0
+BGL,global,common,200,200,0,7.0,295.0,0,200,225769,0.0,0.0,204.0,204.0
+BGL,global,iid,200,200,200,13.0,295.0,0,200,81665,0.0,0.0,204.0,204.0
+BGL,node,clean,1,0,0,0.0,251.0,0,0,43,0.0,0.0,183.0,183.0
+BGL,node,common,200,0,0,0.0,251.0,0,0,316564,0.0,0.0,183.0,183.0
+BGL,node,iid,200,193,77,14.0,251.0,0,194,58723,0.0,0.0,204.0,195.0

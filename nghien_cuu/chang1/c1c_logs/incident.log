@@ -1,0 +1,34 @@
+===== global | khoá đã tách: 0 / 295 khoá; lẫn hai loại câu trả lời: 0
+mẫu chủ đạo của chuỗi bất thường (số chuỗi, bị báo): [(352, 459, np.int64(459), 'ciod: Error reading message prefix on CioStre'), (216, 357, np.int64(357), 'ciod: Error reading message prefix after <*> '), (268, 297, np.int64(297), 'Lustre mount FAILED : <*> : point <PATH>'), (258, 212, np.int64(212), 'rts: kernel terminated for reason <NUM>'), (52, 135, np.int64(135), 'rts panic! - stopping execution'), (21, 94, np.int64(18), 'machine check <*>')] tổng 2009 số mẫu 49
+  bỏ 1 mẫu xấu lớn nhất: F1 có hỏi [  0.948  54.    104.   ] không hỏi 0.17
+  bỏ 2 mẫu xấu lớn nhất: F1 có hỏi [  0.932  54.    104.   ] không hỏi 0.136
+  bỏ 3 mẫu xấu lớn nhất: F1 có hỏi [  0.909  54.    104.   ] không hỏi 0.105
+  bỏ 5 mẫu xấu lớn nhất: F1 có hỏi [  0.849  54.    104.   ] không hỏi 0.066
+  recall macro theo mẫu: 0.914
+gap 0.17h mẫu: 1027 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 46, 10 sự cố lớn nhất chiếm 0.09 lượt chuỗi; {'có hỏi': (0.92, 'FP đợt', 43, 'F1', 0.938, 'recall kịp thời', np.float64(0.913), 'bỏ sót', 82), 'không hỏi': (0.997, 'FP đợt', 835, 'F1', 0.71, 'recall kịp thời', np.float64(0.997), 'bỏ sót', 3)}
+gap 1h mẫu: 816 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 50, 10 sự cố lớn nhất chiếm 0.14 lượt chuỗi; {'có hỏi': (0.909, 'FP đợt', 38, 'F1', 0.93, 'recall kịp thời', np.float64(0.907), 'bỏ sót', 74), 'không hỏi': (0.996, 'FP đợt', 528, 'F1', 0.754, 'recall kịp thời', np.float64(0.996), 'bỏ sót', 3)}
+   sự cố bỏ sót theo mẫu: [(21, 71, 125, 'machine check <*>'), (35, 1, 2, 'floating point <*> <*>'), (144, 1, 3, 'ciod: Error creating node map from file <*> <*> <*> <*>'), (153, 1, 3, 'program interrupt')]
+gap 1h mẫu×midplane: 12812 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 2.0, lớn nhất 18, 10 sự cố lớn nhất chiếm 0.01 lượt chuỗi; {'có hỏi': (0.977, 'FP đợt', 38, 'F1', 0.987, 'recall kịp thời', np.float64(0.934), 'bỏ sót', 301), 'không hỏi': (0.987, 'FP đợt', 528, 'F1', 0.973, 'recall kịp thời', np.float64(0.987), 'bỏ sót', 171)}
+gap 1h gộp mọi mẫu: 447 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 2.0, lớn nhất 50, 10 sự cố lớn nhất chiếm 0.17 lượt chuỗi; {'có hỏi': (0.926, 'FP đợt', 38, 'F1', 0.921, 'recall kịp thời', np.float64(0.924), 'bỏ sót', 33), 'không hỏi': (0.996, 'FP đợt', 528, 'F1', 0.627, 'recall kịp thời', np.float64(0.996), 'bỏ sót', 2)}
+gap 6h mẫu: 627 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 60, 10 sự cố lớn nhất chiếm 0.18 lượt chuỗi; {'có hỏi': (0.917, 'FP đợt', 30, 'F1', 0.933, 'recall kịp thời', np.float64(0.915), 'bỏ sót', 52), 'không hỏi': (0.997, 'FP đợt', 186, 'F1', 0.869, 'recall kịp thời', np.float64(0.997), 'bỏ sót', 2)}
+gap 24h mẫu: 402 sự cố / 2009 chuỗi; chuỗi/sự cố trung vị 2.0, lớn nhất 194, 10 sự cố lớn nhất chiếm 0.36 lượt chuỗi; {'có hỏi': (0.95, 'FP đợt', 23, 'F1', 0.947, 'recall kịp thời', np.float64(0.95), 'bỏ sót', 20), 'không hỏi': (0.995, 'FP đợt', 24, 'F1', 0.969, 'recall kịp thời', np.float64(0.995), 'bỏ sót', 2)}
+TP mà mọi lý do cảnh báo đều là mẫu lành (báo đúng nhờ may): 1 / 1905
+FN: {'có mẫu hiếm lành, mẫu xấu không hiếm': 77, 'không có mẫu hiếm': 27}
+hỏi lại định kỳ: 217 đổi kết luận: 0
+===== node | khoá đã tách: 0 / 251 khoá; lẫn hai loại câu trả lời: 0
+mẫu chủ đạo của chuỗi bất thường (số chuỗi, bị báo): [(352, 3756, np.int64(3756), 'ciod: Error reading message prefix on CioStre'), (216, 1848, np.int64(1848), 'ciod: Error reading message prefix after <*> '), (268, 1544, np.int64(1544), 'Lustre mount FAILED : <*> : point <PATH>'), (236, 670, np.int64(670), 'Lustre mount FAILED : <*> : block_id : locati'), (374, 246, np.int64(246), 'ciod: Error reading message prefix on CioStre'), (61, 126, np.int64(106), 'ciod: LOGIN <*> failed: <*> <*>')] tổng 8736 số mẫu 42
+  bỏ 1 mẫu xấu lớn nhất: F1 có hỏi [ 0.989 43.    62.   ] không hỏi 0.318
+  bỏ 2 mẫu xấu lớn nhất: F1 có hỏi [ 0.983 43.    62.   ] không hỏi 0.226
+  bỏ 3 mẫu xấu lớn nhất: F1 có hỏi [ 0.967 43.    62.   ] không hỏi 0.128
+  bỏ 5 mẫu xấu lớn nhất: F1 có hỏi [ 0.921 43.    62.   ] không hỏi 0.057
+  recall macro theo mẫu: 0.931
+gap 0.17h mẫu: 677 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 129, 10 sự cố lớn nhất chiếm 0.12 lượt chuỗi; {'có hỏi': (0.944, 'FP đợt', 35, 'F1', 0.946, 'recall kịp thời', np.float64(0.935), 'bỏ sót', 38), 'không hỏi': (0.997, 'FP đợt', 1204, 'F1', 0.528, 'recall kịp thời', np.float64(0.997), 'bỏ sót', 2)}
+gap 1h mẫu: 575 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 171, 10 sự cố lớn nhất chiếm 0.14 lượt chuỗi; {'có hỏi': (0.936, 'FP đợt', 30, 'F1', 0.941, 'recall kịp thời', np.float64(0.929), 'bỏ sót', 37), 'không hỏi': (0.997, 'FP đợt', 565, 'F1', 0.669, 'recall kịp thời', np.float64(0.997), 'bỏ sót', 2)}
+   sự cố bỏ sót theo mẫu: [(21, 35, 87, 'machine check <*>'), (35, 1, 2, 'floating point <*> <*>'), (153, 1, 3, 'program interrupt')]
+gap 1h mẫu×midplane: 9096 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 13, 10 sự cố lớn nhất chiếm 0.01 lượt chuỗi; {'có hỏi': (0.993, 'FP đợt', 30, 'F1', 0.995, 'recall kịp thời', np.float64(0.977), 'bỏ sót', 61), 'không hỏi': (0.998, 'FP đợt', 565, 'F1', 0.969, 'recall kịp thời', np.float64(0.998), 'bỏ sót', 21)}
+gap 1h gộp mọi mẫu: 309 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 2.0, lớn nhất 171, 10 sự cố lớn nhất chiếm 0.15 lượt chuỗi; {'có hỏi': (0.919, 'FP đợt', 30, 'F1', 0.912, 'recall kịp thời', np.float64(0.909), 'bỏ sót', 25), 'không hỏi': (0.997, 'FP đợt', 565, 'F1', 0.521, 'recall kịp thời', np.float64(0.997), 'bỏ sót', 1)}
+gap 6h mẫu: 444 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 1.0, lớn nhất 474, 10 sự cố lớn nhất chiếm 0.29 lượt chuỗi; {'có hỏi': (0.944, 'FP đợt', 23, 'F1', 0.946, 'recall kịp thời', np.float64(0.944), 'bỏ sót', 25), 'không hỏi': (0.995, 'FP đợt', 103, 'F1', 0.894, 'recall kịp thời', np.float64(0.995), 'bỏ sót', 2)}
+gap 24h mẫu: 273 sự cố / 8736 chuỗi; chuỗi/sự cố trung vị 2.0, lớn nhất 1513, 10 sự cố lớn nhất chiếm 0.60 lượt chuỗi; {'có hỏi': (0.967, 'FP đợt', 19, 'F1', 0.95, 'recall kịp thời', np.float64(0.967), 'bỏ sót', 9), 'không hỏi': (0.993, 'FP đợt', 13, 'F1', 0.973, 'recall kịp thời', np.float64(0.993), 'bỏ sót', 2)}
+TP mà mọi lý do cảnh báo đều là mẫu lành (báo đúng nhờ may): 1 / 8674
+FN: {'có mẫu hiếm lành, mẫu xấu không hiếm': 40, 'không có mẫu hiếm': 22}
+hỏi lại định kỳ: 184 đổi kết luận: 0

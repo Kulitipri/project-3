@@ -1,0 +1,130 @@
+{
+ "global": {
+  "A3 và A4 cùng cảnh báo, cùng độ trễ": true,
+  "R1 (Q của A4): số mẫu khác nhau được hỏi, trung vị": 146.0,
+  "H1c số mẫu biết trước": 48,
+  "H1c mẫu coi là lành nhưng lúc gặp đầu là xấu": 1,
+  "H1 mẫu biết trước khác câu trả lời lúc gặp đầu": 1,
+  "H1 biết trước lành / xấu": [
+   87,
+   16
+  ],
+  "10 mẫu nhiều nhất": [
+   [
+    265,
+    4995,
+    false
+   ],
+   [
+    155,
+    3038,
+    false
+   ],
+   [
+    383,
+    2720,
+    false
+   ],
+   [
+    384,
+    2720,
+    false
+   ],
+   [
+    237,
+    887,
+    false
+   ],
+   [
+    298,
+    821,
+    false
+   ],
+   [
+    299,
+    818,
+    false
+   ],
+   [
+    257,
+    811,
+    false
+   ],
+   [
+    196,
+    543,
+    false
+   ],
+   [
+    348,
+    539,
+    false
+   ]
+  ],
+  "tỉ trọng sự kiện của 10 mẫu": 0.5466210436270317
+ },
+ "node": {
+  "A3 và A4 cùng cảnh báo, cùng độ trễ": false,
+  "R1 (Q của A4): số mẫu khác nhau được hỏi, trung vị": 87.0,
+  "H1c số mẫu biết trước": 30,
+  "H1c mẫu coi là lành nhưng lúc gặp đầu là xấu": 1,
+  "H1 mẫu biết trước khác câu trả lời lúc gặp đầu": 1,
+  "H1 biết trước lành / xấu": [
+   86,
+   24
+  ],
+  "10 mẫu nhiều nhất": [
+   [
+    299,
+    6109,
+    false
+   ],
+   [
+    298,
+    6100,
+    false
+   ],
+   [
+    265,
+    4971,
+    false
+   ],
+   [
+    257,
+    4689,
+    false
+   ],
+   [
+    348,
+    4161,
+    false
+   ],
+   [
+    352,
+    3933,
+    true
+   ],
+   [
+    216,
+    2969,
+    true
+   ],
+   [
+    383,
+    2901,
+    false
+   ],
+   [
+    384,
+    2901,
+    false
+   ],
+   [
+    268,
+    2077,
+    true
+   ]
+  ],
+  "tỉ trọng sự kiện của 10 mẫu": 0.6937106918238993
+ }
+}

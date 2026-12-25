@@ -1,0 +1,8 @@
+global shared 0 base 10 F1 TB 0.942 trung vị 0.957 p5 0.915 thấp nhất 0.570; hỏi 791
+global shared 0 base không hỏi lại F1 TB 0.945 trung vị 0.958 p5 0.887 thấp nhất 0.856; hỏi 541
+global shared 0.5 base 10 F1 TB 0.864 trung vị 0.925 p5 0.561 thấp nhất 0.502; hỏi 823
+global shared 0.5 base không hỏi lại F1 TB 0.809 trung vị 0.893 p5 0.388 thấp nhất 0.293; hỏi 527
+node shared 0 base 10 F1 TB 0.982 trung vị 0.994 p5 0.853 thấp nhất 0.843; hỏi 493
+node shared 0 base không hỏi lại F1 TB 0.974 trung vị 0.994 p5 0.890 thấp nhất 0.756; hỏi 312
+node shared 0.5 base 10 F1 TB 0.977 trung vị 0.989 p5 0.906 thấp nhất 0.827; hỏi 518
+node shared 0.5 base không hỏi lại F1 TB 0.922 trung vị 0.973 p5 0.721 thấp nhất 0.677; hỏi 305

@@ -1,0 +1,17 @@
+--- /dev/null
++++ b/nghien_cuu/chang1/scripts/check25.py
+@@ -0,0 +1,14 @@
++import numpy as np
++import pandas as pd
++from src.config import load_config
++t=pd.read_csv(load_config("configs/config_hpc.yaml")["paths"]["results_dir"]/"hybrid.csv")
++p=t[t.method=="luật hiếm"].set_index(["block","kind"])
++r=p[p.ask].copy()
++r["none"]=p[~p.ask].F1
++tp=r.n_anomaly-r.FN
++late=tp*r.TP_late_frac
++assert len(r)==16 and np.allclose(late,late.round(),atol=1e-6,rtol=0)
++r["late"]=late.round().astype(int)
++r["strict"]=2*(tp-r.late)/(2*tp-r.late+r.FP+r.FN)
++print(r[["none","F1","late","strict"]].to_string())
++print(r[["none","F1","strict"]].mean(), "up", (r.strict>r.none).sum())

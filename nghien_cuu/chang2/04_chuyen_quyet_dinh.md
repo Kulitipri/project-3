@@ -1,0 +1,11 @@
+# Khi nào chuyển quyết định cho chuyên gia?
+
+Học chuyển quyết định (learning to defer) là học cách chọn giữa dự đoán của máy và việc chuyển trường hợp hiện tại cho chuyên gia.
+
+**Hussein Mozannar và David Sontag (2020)**, [Consistent Estimators for Learning to Defer to an Expert](https://arxiv.org/abs/2006.01862), ICML. Tôi đọc tóm tắt. Hai tác giả học đồng thời bộ phân loại và bộ quyết định chuyển ca từ mẫu quyết định của chuyên gia, đưa bài toán về phân loại có chi phí phụ thuộc quyết định. Tôi suy ra rằng số lần hỏi chỉ có ý nghĩa nếu cũng mô tả độ chính xác của chuyên gia. Trên log, một lượt còn làm thay đổi cảnh báo của những lần lặp trong tương lai, nên lợi ích không dừng ở ca được hỏi.
+
+**Thodoris Lykouris và Wentao Weng (2024, bản cập nhật 2026)**, [Learning to Defer in Congested Systems: The Speed-Accuracy Interplay](https://arxiv.org/abs/2402.12237), bản thảo arXiv. Tôi đọc tóm tắt. Tác giả cho bộ ra quyết định nhanh chọn ca và sắp lịch cho người xét chậm. Lịch xét tác động lên độ trễ và phản hồi học được. Tôi suy ra rằng đặt độ trễ 24 giờ cho mọi phiếu là một giả định đơn giản. Thí nghiệm hiện tại chỉ đo số lượt và thời gian theo giả định này, chưa dự đoán thời gian chờ khi người trực quá tải.
+
+**Lorenzo Perini, Daniele Giannuzzi và Jesse Davis (2023)**, [How to Allocate your Label Budget? Choosing between Active Learning and Learning to Reject in Anomaly Detection](https://arxiv.org/abs/2301.02909), AAAI Workshop on Uncertainty Reasoning and Quantification in Decision Making. Tôi đọc tóm tắt. Nhóm tác giả phân bổ nhãn giữa chọn trường hợp cần học và ước lượng độ tin cậy để quyết định khi nào từ chối dự đoán. Tôi suy ra rằng dùng riêng các trường hợp người trực được hỏi để đánh giá toàn bộ bộ phát hiện sẽ gây thiên lệch. Trong nghiên cứu này, phần chấm gồm mọi chuỗi, kể cả chuỗi không hỏi.
+
+**Mirabel Reid, Tom Sühr, Claire Vernade và Samira Samadi (2024)**, [Online Decision Deferral under Budget Constraints](https://arxiv.org/abs/2409.20489), bản thảo arXiv. Tôi đọc tóm tắt. Tác giả mô hình hoá lựa chọn trực tuyến dưới ngân sách và phản hồi một phần, dùng đặc điểm của từng trường hợp để chọn giữa các bên ra quyết định. Tôi suy ra rằng bản thân việc đặt trần lượt hỏi không phải đóng góp mới. Cần đo hệ quả khi nhiều chuỗi cùng chịu ảnh hưởng từ một quyết định đã lưu.

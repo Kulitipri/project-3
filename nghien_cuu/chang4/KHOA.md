@@ -1,0 +1,28 @@
+# Giao thức cố định trước khi viết và chạy phương pháp 1
+
+Tôi đã xem BGL trong các phần trước, kể cả H1 và D2. Đây là phép phát triển, không phải xác nhận độc lập. Tôi chốt cấu hình và tiêu chí dưới đây trước khi xem điểm phương pháp 1. Tệp `khoa.sha256` lưu thời điểm và mã kiểm tra nội dung. Những ngưỡng này do tôi chọn để biến mục tiêu thành phép kiểm cụ thể. Chúng không phải cam kết vận hành.
+
+## Phương pháp và chi phí
+
+Tôi dùng `configs/config_hpc.yaml` tại 37af1a7, luật hiếm của kho với tối đa 5 chuỗi huấn luyện lành, hai cách gom, chia theo lúc kết thúc 40% train, 10% tune và 50% eval. Phản hồi bắt đầu ở tune, về sau 86.400 giây. Trên mỗi chuỗi, một mẫu chỉ được đếm một lần. Tôi đếm theo giờ gửi, gồm phiếu về ca cũ và mọi câu phát sinh khi nhận nốt phản hồi cuối luồng. Tôi tách chi phí trước và từ thời điểm bắt đầu eval. Mọi phiếu có cùng chi phí đơn vị. Số nhãn train được báo riêng. Trần là tổng lượt của cả tune và eval gộp lại, không được cấp lại khi đổi phần.
+
+Hệ thống báo lần đầu và hỏi một phiếu về ca đó. Đến chuỗi thứ 5 mang cùng mẫu, nó xin phiếu thứ hai về đúng ca ban đầu dù câu đầu còn đang chờ. Nếu hai người khác ý, hệ thống xin phiếu thứ ba. Với mẫu đã gặp từ 50 chuỗi và có bất đồng giữa hai phiếu đầu, hệ thống xin đồng thời hai phiếu bổ sung sau khi đã có ba, nếu còn đủ ngân sách cho cả cặp. Khi một đợt phiếu còn đang chờ, hệ thống tiếp tục dùng kết luận đã có. Nếu chưa có kết luận thì nó giữ các chuỗi chỉ còn lý do chờ và báo khi bất kỳ lý do nào được xác nhận xấu. Đã phát thì không rút lại. Nếu hết ngân sách, mẫu chưa được hỏi luôn gây báo, phiếu hoà chưa phân giải được coi là xấu. Hệ thống không dùng nhãn lịch sử từng dòng, không tách khoá, không biết tổng tần suất tương lai và không tự thay ngưỡng.
+
+Tôi đo ở trần 0, 64, 128, 256, 384, **512**, 768 và 1.024 lượt. Mốc 512 là phép kiểm chính duy nhất, áp dụng cả khi chấm cuối. Mốc 0 là luôn báo theo luật hiếm. Các mốc khác chỉ vẽ đường đánh đổi. Tôi không lấy mức tốt nhất sau khi chấm.
+
+## Đối chứng, lỗi và cách chấm
+
+* Cơ chế hiện tại chạy nguyên trạng với hai người và mốc gấp mười, không trần. Hỏi một người một lần có gộp chạy ở ngân sách tự nhiên và theo từng trần, hết lượt thì luôn báo mẫu chưa hỏi. H1 dùng nhãn dòng trong 40% đầu và hỏi một lần có gộp ở ngân sách tự nhiên để bổ sung phép thăm dò còn thiếu.
+* Đối chứng ngẫu nhiên chọn đều không hoàn lại trong các cặp chuỗi và mẫu hiếm, khớp số lượt thực gửi của phương pháp 1 riêng từng phần và từng lần chạy. Nếu số cơ hội trong một phần ít hơn số phiếu thì lấy hết rồi bù có hoàn lại, báo số bù. Nó chỉ biết nhãn sau khi hỏi đủ 24 giờ. Với mẫu chưa hỏi, mặc định chỉ báo lần đầu như biến thể R1 mạnh hơn ở phần A. Khi hỏi lần đầu cũng báo, rồi gộp. Câu trả lời mới nhất thay kết luận cũ. Tại 0 lượt vẫn giữ quy tắc chỉ báo lần đầu của R1, báo riêng mốc luôn báo của luật hiếm. Đối chứng này biết số cơ hội của từng phần và tổng lượt cần khớp, nên chỉ dùng để chấm hồi cứu.
+* Tôi chạy trường hợp đúng, sai độc lập 5% từng phiếu và sai chung 5% theo mã mẫu cho cả nhóm. Nhãn gốc là nhãn dòng mang mẫu trong ca được hỏi. Tôi dùng 200 hạt 42–241 cho từng trường hợp có nhiễu và cho việc lấy ngẫu nhiên kể cả khi không nhiễu. Với nhiễu độc lập, tôi dùng bộ sinh theo thứ tự phiếu như mã gốc. Với lỗi chung, mọi phương pháp cùng đảo một tập mã mẫu cho mỗi hạt. Các hạt giống nhau không bảo đảm cùng lỗi trên cùng ca trong kịch bản độc lập. Tôi tách bộ sinh lịch ngẫu nhiên khỏi bộ sinh lỗi.
+* F1 bằng hai lần số bắt đúng chia tổng số chuỗi bất thường và số chuỗi báo. F1 nghiêm ngặt chuyển mọi lần bắt đúng có độ trễ dương thành bỏ sót và giữ tất cả báo nhầm. Tôi báo số bắt đúng muộn, số phiếu trước và trong eval, tổng, trung bình, trung vị, phân vị 5 (P5) nội suy tuyến tính của F1, giá trị thấp nhất và số lần F1 dưới 0,8. Mỗi ô báo riêng. Phân vị mô phỏng không phải khoảng tin cậy qua các hệ thống.
+
+## Điều kiện đạt đồng thời
+
+Tôi dự kiến ở mốc chính, so với hiện tại, trung vị tổng lượt giảm ít nhất 30%, trung vị F1 và F1 nghiêm ngặt đều không giảm quá 0,01, P5 của F1 không giảm quá 0,02. Khi đúng, tôi dùng điểm duy nhất thay cho trung vị và P5. Khi sai độc lập, P5 của phương pháp 1 còn phải cao hơn hỏi một lần không trần. Trung vị F1 phải ít nhất ngang ngẫu nhiên cùng số lượt. Tất cả điều kiện phải đạt riêng trên cả hai cách gom cho trường hợp đúng và sai độc lập. Tôi kiểm lại các ngưỡng so với hiện tại và ngẫu nhiên ở lỗi chung như phép thử sức chịu đựng riêng. Tôi không tuyên bố bền với lỗi chung nếu phép thử này trượt. Giảm lượt không đồng nghĩa tiết kiệm phút trực.
+
+## Chấm cuối chưa chạy
+
+Tôi đếm dòng bằng giải nén luồng và `wc -l` trên ba tệp, chỉ giữ số dòng. Mỗi tệp lấy khối 5.000.000 dòng cuối cùng đủ độ dài theo lưới từ đầu. Số thứ tự bắt đầu từ 0. Liberty có 265.569.231 dòng, lấy khối 52. Spirit có 272.298.969 dòng, lấy khối 53. Thunderbird có 211.212.192 dòng, lấy khối 41. Các khối 10 triệu từng chấm lần lượt là {4, 9, 18}, {0, 12, 13, 14}, {0, 1, 2, 3}. Mã kiểm tra khoảng dòng giao nhau trước khi đọc. Không chạy hàm chọn theo nhãn, không lọc theo thời lượng hoặc tỷ lệ lỗi. Một phần tệp gốc có thể từng được quét thống kê khi tìm đoạn trước đây. Điều kiện ở đây là chưa **chấm** và không dùng nhãn để chọn.
+
+Tôi giữ mọi khối, không thay thế khối rỗng nhãn. Nếu eval không có ca xấu, tôi ghi số báo giả và lượt hỏi, coi F1 là không xác định và chưa thể kết luận đạt toàn bộ. Nếu không có dữ liệu để lập chuỗi, số dòng không đủ hoặc phát hiện trùng thì dừng và báo lỗi. Điều kiện chính phải đạt riêng cả sáu ô, không đếm sáu ô là sáu hệ thống. Chỉ có ba hệ thống từng xuất hiện trong công trình, nên kết quả tương lai là chuyển sang đoạn thời gian mới.

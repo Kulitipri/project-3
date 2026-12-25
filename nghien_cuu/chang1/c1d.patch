@@ -1,0 +1,59 @@
+--- /dev/null
++++ b/nghien_cuu/chang1/scripts/c1d.py
+@@ -0,0 +1,56 @@
++"""Kiểm tra riêng động tác báo theo mẫu, tại cấu hình gốc khi người trả lời luôn đúng."""
++import numpy as np
++
++from nghien_cuu.chang1.scripts.c1c_common import DAY, data, lines, rare, run
++from nghien_cuu.chang1.scripts.c1c_incident_fn import episodes
++from src.feedback_novelty import simulate
++
++
++def audit(raw, kind):
++    d, content, ids = data(raw, kind)
++    f = rare(d)
++    q, a, _, late = run(d, content, f)
++    once, _, wait = simulate(d, f, .5, "mẫu", DAY, True, hold=True)
++    for mask, label in ((d.hist, "tune"), (d.ev, "eval")):
++        diff = np.flatnonzero((late != wait) & mask)
++        print(kind, label, "khác cảnh báo", np.sum((a != once) & mask),
++              "khác độ trễ", len(diff), "lệch lớn nhất (giây)", np.max(np.abs(late - wait)[mask]))
++        for i in diff:
++            print("  chỉ số", i, "A3", wait[i], "A4", late[i], "nhãn", d.y[i],
++                  "lý do và giờ về so với lúc đóng chuỗi (giây)",
++                  [(r, int(t+DAY-d.end[i]), q.truth(j, r)) for t, j, r, _, z in q.log
++                   if r in q.reasons(i) and z == "mới"][::2])
++
++    first = np.full(int(d.flat.max()) + 1, -1)
++    bad = np.zeros_like(first, bool)
++    for _, i, r, key, _ in q.log:
++        assert len(key) == 1 and not q.topics[key].split
++        if first[r] < 0:
++            first[r], bad[r] = i, q.truth(i, r)
++        assert bad[r] == q.truth(i, r), "Phép gán tĩnh không áp dụng khi có đáp án trái nhau"
++
++    ev = np.flatnonzero(d.ev)
++    idx = np.concatenate([ids[i] for i in ev])
++    seq = np.repeat(ev, np.diff(d.off)[ev])
++    key = raw["key"][idx]
++    flags = np.concatenate([f[d.off[i]:d.off[i + 1]] for i in ev]) >= .5
++    assert np.array_equal(first[key] >= 0, flags)
++    causes = ((first[key] == seq) | bad[key]) & flags
++    starts = np.r_[0, np.cumsum(np.diff(d.off)[ev])[:-1]]
++    assert np.array_equal(np.logical_or.reduceat(causes, starts), a[ev])
++
++    y = raw["y"][idx].astype(bool)
++    inc = episodes(raw["t"][idx[y]], key[y], 3600)
++    n = inc.max() + 1
++    for method, mask in (("không hỏi", flags), ("tự điều chỉnh", causes)):
++        tp = np.unique(inc[mask[y]]).size
++        p = mask & (d.y[seq] == 0)
++        fp = np.unique(episodes(raw["t"][idx[p]], key[p], 3600)).size
++        print(kind, method, "số đợt", n, "bắt", tp, "bỏ sót", n - tp,
++              "đợt báo giả", fp, "F1", 2 * tp / (n + tp + fp))
++
++
++if __name__ == "__main__":
++    raw = lines()
++    for kind in ("global", "node"):
++        audit(raw, kind)

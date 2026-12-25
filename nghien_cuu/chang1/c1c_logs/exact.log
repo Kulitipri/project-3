@@ -1,0 +1,29 @@
+ask                                  False      True         d
+system      block         kind
+liberty     liberty_18    global 0.9728814 0.9990660 0.0261846
+                          node   0.9703498 0.9983652 0.0280154
+            liberty_9     global 0.9998600 1.0000000 0.0001400
+                          node   0.9452770 0.9996312 0.0543542
+spirit      spirit_12     global 0.0493274 0.8732591 0.8239317
+                          node   0.0954115 0.9350464 0.8396349
+            spirit_13     global 0.6571038 0.9629630 0.3058591
+                          node   0.4927386 0.9669211 0.4741825
+            spirit_14     global 0.4228723 0.8030303 0.3801580
+                          node   0.4178628 0.8111455 0.3932827
+thunderbird thunderbird_1 global 0.9286118 0.9996961 0.0710844
+                          node   0.6463639 0.9976949 0.3513310
+            thunderbird_2 global 0.8437555 0.9986816 0.1549261
+                          node   0.4701962 0.9946875 0.5244913
+            thunderbird_3 global 0.8843054 0.9975525 0.1132471
+                          node   0.9659711 0.9795320 0.0135609
+ask
+False    0.672681
+True     0.957330
+d        0.284649
+dtype: float64 system
+liberty        0.027174
+spirit         0.536175
+thunderbird    0.204773
+Name: d, dtype: float64 0.2560406143449359
+{'mean': 0.2846489952345653, 'ci': [0.12760434929085882, 0.4690954387637146], 'up': 16, 'down': 0, 'cells': 16, 'blocks': 8, 'worst': 0.00014003921097904826}
+median asks/day 82.384662475901

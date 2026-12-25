@@ -1,0 +1,16 @@
+Drain3, chỉ parse 200000 dòng đầu: mã mẫu trùng 1.000000, nhãn trùng 1.000000
+Drain3, chỉ parse 800000 dòng đầu: mã mẫu trùng 1.000000, nhãn trùng 1.000000
+250k: 32 ô có bất thường trong eval; TB không hỏi 0.318, có hỏi 0.786, nghiêm ngặt 0.523; F1 > không hỏi ở 30, nghiêm ngặt > không hỏi ở 25, nghiêm ngặt thấp hơn 6
+500k: 34 ô có bất thường trong eval; TB không hỏi 0.424, có hỏi 0.909, nghiêm ngặt 0.649; F1 > không hỏi ở 34, nghiêm ngặt > không hỏi ở 26, nghiêm ngặt thấp hơn 8
+500k đạt quy tắc và >=5 ngày: 12 ô có bất thường trong eval; TB không hỏi 0.524, có hỏi 0.972, nghiêm ngặt 0.729; F1 > không hỏi ở 12, nghiêm ngặt > không hỏi ở 10, nghiêm ngặt thấp hơn 2
+           days_eval  hoi_ngay   hoi
+days_eval       1.00     -0.25  0.78
+hoi_ngay       -0.25      1.00  0.35
+hoi             0.78      0.35  1.00
+F1 công bố 0,957 với tỉ lệ bắt muộn 5% -> F1 không nhận báo muộn 0.931
+F1 công bố 0,957 với tỉ lệ bắt muộn 10% -> F1 không nhận báo muộn 0.905
+F1 công bố 0,957 với tỉ lệ bắt muộn 20% -> F1 không nhận báo muộn 0.847
+F1 công bố 0,957 với tỉ lệ bắt muộn 30% -> F1 không nhận báo muộn 0.782
+F1 công bố 0,957 với tỉ lệ bắt muộn 45% -> F1 không nhận báo muộn 0.673
+F1 công bố 0,957 với tỉ lệ bắt muộn 48% -> F1 không nhận báo muộn 0.646
+Thunderbird theo máy (README: 0,828, 48%) -> 0.537

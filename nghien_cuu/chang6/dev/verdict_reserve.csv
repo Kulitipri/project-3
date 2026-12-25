@@ -1,0 +1,7 @@
+system,kind,scenario,saving,delta,delta_strict,delta_p5,cost_ok,f1_ok,strict_ok,p5_ok,random_ok,once_ok,passed
+BGL,global,clean,0.3816604708798017,0.0,-0.00027598990810717705,0.0,True,True,True,True,True,True,True
+BGL,global,common,0.3816604708798017,0.0,0.0,0.0,True,True,True,True,True,True,True
+BGL,global,iid,0.42378752886836024,-0.009649752048129456,-0.01094886125430139,-0.31084043038462306,True,True,False,False,True,True,False
+BGL,node,clean,0.36734693877551017,0.0,-0.002532418909289569,0.0,True,True,True,True,True,True,True
+BGL,node,common,0.36734693877551017,0.0,-0.002629830541887701,0.0,True,True,True,True,True,True,True
+BGL,node,iid,0.38095238095238093,-0.0005190403823208678,-0.0030377655532316528,-0.08869929746489114,True,True,True,False,True,True,False

@@ -1,0 +1,15 @@
+# Một vòng cuối về phân bổ lượt hỏi
+
+Tôi giữ nguyên [giao thức ban đầu](../chang4/KHOA.md), kể cả việc chấm riêng phương pháp cũ ở trần 512. Tệp này khoá phần bổ sung trước khi chạy phương pháp mới trên BGL và trước khi chấm ba đoạn mới. BGL là dữ liệu phát triển. Tôi biết từ vòng trước rằng hỏi lần đầu cần 295 trên 512 lượt toàn hệ thống và 251 trên 512 lượt khi gom theo nửa tủ máy. Tỷ lệ lớn hơn gần 58%. Tôi làm tròn lên 60% để dành lượt cho mẫu mới. Đây là quyết định thiết kế dựa trên BGL, chưa có bảo đảm phù hợp hệ thống khác.
+
+## Một phương pháp mới duy nhất
+
+Tại trần tổng B, lần hỏi đầu có thể dùng bất kỳ lượt nào còn lại. Các lần xác nhận, phân xử bất đồng và cặp phiếu bổ sung cùng dùng tối đa 40% B, làm tròn xuống. Như vậy khi B bằng 512, tối đa 204 lượt được dùng để hỏi lại và ít nhất 308 lượt được bảo vệ cho lần đầu nếu có nhu cầu. Không đặt lại khi chuyển sang phần chấm. Nếu luồng ít mẫu mới, có thể còn dư tiền mà không được chi cho xác nhận.
+
+Để tránh dùng hết phần xác nhận lúc mới khởi động, tôi mở ngay 35% B và mở dần thêm 5% B tuyến tính trong một khoảng trễ phản hồi (24 giờ) từ lúc thấy ứng viên đầu tiên. Tôi tính phần trăm trên tổng trước khi làm tròn xuống. Khi đến chuỗi ứng viên hoặc nhận phản hồi, tôi xét lại hàng đợi theo thứ tự vào. Xác nhận đã đến hạn ở chuỗi thứ 5 nhưng thiếu hạn mức tạm thời có thể chờ, trong lúc đó dùng kết luận sẵn có. Phiếu phân xử và cặp bổ sung xử lý ngay nếu còn đủ cả hai hạn mức, nếu thiếu thì vẫn xử lý theo quy tắc cạn lượt cũ (hoà coi là xấu, không tách cặp). Không tạo sự kiện giả để tiêu nốt sau cuối luồng. Luật hiếm, nguồn nhãn, thời điểm hỏi, xử lý mẫu chưa hỏi khi hết tiền và các ngưỡng còn lại giữ nguyên. Không thay đổi phương pháp sau khi thấy điểm.
+
+## Phép kiểm và quy tắc dừng
+
+Tôi chạy thiết kế cũ với đủ tám trần và thêm phương pháp phân bổ cùng đối chứng ngẫu nhiên khớp riêng số lượt trước và trong phần chấm tại đúng trần 512. Tôi so trực tiếp với chính sách dùng chung trần, cơ chế hiện tại không trần và hỏi một lần có gộp. Tôi áp dụng cùng điều kiện đạt cho hai thiết kế ở 512. So với cơ chế hiện tại, tổng lượt trung vị phải giảm ít nhất 30%, F1 trung vị và F1 đúng hạn trung vị mỗi loại giảm tối đa 0,01, phân vị 5 của F1 giảm tối đa 0,02. F1 trung vị phải ít nhất ngang ngẫu nhiên cùng chi phí. Khi sai độc lập, phân vị 5 phải cao hơn hỏi một lần không trần. Tôi đo thêm số mẫu chưa hỏi, số chuỗi lành báo nhầm chứa mẫu chưa hỏi, số phiếu đầu, phiếu xác nhận, số yêu cầu xác nhận thứ hai còn tồn. Các chỉ số này giải thích, không dùng để đổi tiêu chí.
+
+Thử BGL trước. Tiếp theo, chấm duy nhất Liberty 52, Spirit 53, Thunderbird 41, mỗi khối 5 triệu dòng, không thay thế hoặc đổi cấu hình. Mỗi hệ thống có hai cách gom. Đáp án đúng và sai độc lập 5% đều phải đạt ở cả sáu tổ hợp, tổng cộng 12 điều kiện theo tổ hợp và kịch bản. Cùng sai theo mẫu ở xác suất 5% là sáu phép thử riêng. Mỗi kịch bản có lỗi dùng 200 hạt từ 42 tới 241. Không có bất thường ở phần đánh giá thì để trống kết luận và không tuyên bố đạt chung. Tôi dừng sau vòng này dù kết quả thế nào.

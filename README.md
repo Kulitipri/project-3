@@ -3,12 +3,22 @@
 Mục tiêu: parse log HDFS → tạo chuỗi sự kiện theo block → train DeepLog (LSTM)
 → phát hiện bất thường bằng luật top-g → so sánh với một phương pháp cổ điển (PCA / Isolation Forest).
 
-## Kết luận chính (tuần 9)
+## Kết quả chấm cuối trên ba đoạn log mới
+
+**Giảm số lượt hỏi chưa bảo đảm giữ được khả năng phát hiện lỗi.** Trên 15 triệu dòng của Liberty, Spirit và Thunderbird, phương án dành lượt cho mẫu mới đạt 5/12 phép kiểm chính. Khi người vận hành mô phỏng luôn đúng, phương án đạt 4/6 trường hợp. Khi mỗi câu trả lời sai độc lập với xác suất 5%, phương án giảm 35,9–67,1% lượt hỏi so với cơ chế hiện tại không giới hạn nhưng chỉ đạt đủ tiêu chí ở 1/6 trường hợp.
+
+Trên BGL, khi sai độc lập 5% và gom toàn hệ thống, chia quỹ giúp F1 trung vị tăng từ 0,5443 lên 0,9492 so với cách dùng chung trần 512. Trên ba đoạn mới, hai cách cùng trần cho kết quả giống nhau ở cả 2.406 cặp chạy. Riêng Thunderbird cần 616–661 lượt chỉ để hỏi mỗi mẫu hiếm một lần. Vì vậy, nghiên cứu giữ cơ chế hiện tại làm mốc so sánh và chưa khuyến nghị dùng chung một trần cho mọi luồng.
+
+[Đọc báo cáo chấm cuối](nghien_cuu/chang6/KET_QUA.md) · [Xem bảng so sánh](nghien_cuu/chang6/so_sanh.png) · [Xem phản biện và công trình liên quan](nghien_cuu/BAO_CAO.md) · [Tái lập thí nghiệm](nghien_cuu/chang6/CHAY_LAI.md)
+
+Phần nghiên cứu bổ sung được lưu dưới dạng bản vá trong `nghien_cuu/`. Hướng dẫn tái lập áp bản vá vào bản sao tạm của commit `37af1a7` và chạy 100 kiểm thử. Mã tuần 9 trong kho giữ nguyên 82 kiểm thử.
+
+## Kết quả tuần 9 trên các đoạn đã chọn trước đó
 
 Hỏi người vận hành về mỗi mẫu log mới, gộp cảnh báo trùng trong lúc chờ, và tự tách nhỏ câu hỏi khi câu trả lời mâu thuẫn. Dùng cùng
 luật hiếm (báo khi gặp mẫu có trong tối đa 5 chuỗi train), cơ chế này tăng F1 ở cả 6/6 phép thử trên ba log siêu máy tính chưa từng dùng
 để phát triển, với giả thuyết khoá trước khi xem nhãn (bước 24). Chấm lại trên 8 đoạn log khác, F1 tăng ở 16/16 phép thử, trung bình từ
-0,673 lên 0,957 (bước 25).
+0,673 lên 0,957 (bước 25). Khi coi cảnh báo đúng nhưng đến muộn là bỏ sót, F1 có hỏi còn 0,926 và tăng ở 12/16 trường hợp. Mỗi đoạn được chấm theo hai cách gom. [Phép kiểm lại](nghien_cuu/chang1/E_kiem_tra_cheo.md) giải thích giới hạn của các con số này.
 
 | F1, luật hiếm, gom toàn hệ thống | Không hỏi | Có hỏi |
 |---|---:|---:|
@@ -888,4 +898,4 @@ vận hành (bước 17 và 23), ranh giới thời gian giữa tune và eval, v
 | 7 | Sửa ranh giới thời gian giữa tune và eval ở mọi bước (phát hiện qua review), kiểm thử bất biến, tính lại cảnh báo giả mỗi giờ, chạy lại bước 7–17 (đã xong) |
 | 8 | Gộp câu hỏi và cảnh báo HDFS, thử năm loại lỗi nhân tạo, đo tốc độ một và năm model cùng luật hiếm, thử hiệu chỉnh ngưỡng định kỳ, đánh giá cuốn chiếu và tách đóng góp các thành phần (đã xong) |
 | 9 | Kiểm chứng cơ chế hỏi theo mẫu log mới trên BGL: 8 mốc chia thời gian, câu trả lời sai và hỏi xác nhận; cơ chế hỏi tự điều chỉnh, kiểm tra cuối trên Liberty, Spirit, Thunderbird (đã xong) |
-| Sau đó | Phân tích ghép model khi train 2 giờ đầu (chuyển từ kế hoạch tuần 8, chưa làm) |
+| Chấm cuối | Đã kiểm tra phản hồi đến trễ, giới hạn lượt hỏi và chấm ba đoạn mới. Phương án ghép mô hình khi huấn luyện trên hai giờ đầu chưa thực hiện và nằm ngoài phạm vi chấm cuối. |

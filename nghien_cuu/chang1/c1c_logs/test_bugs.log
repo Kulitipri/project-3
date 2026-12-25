@@ -1,0 +1,21 @@
+test_1_wait_on_first_pending_topic_only (__main__.Bugs.test_1_wait_on_first_pending_topic_only)
+Mẫu 9 (xấu) hỏi lúc 0h, trả lời lúc 24h. Mẫu 5 (lành) hỏi lúc 23h, trả lời lúc 47h. Chuỗi [5, 9] lúc 23,5h phải được báo lúc 24h; ... ok
+test_2_contradiction_is_silent_and_never_revisited (__main__.Bugs.test_2_contradiction_is_silent_and_never_revisited)
+Mẫu lành 10 lần rồi chuyển xấu. Mọi chuỗi xấu tới trước khi mâu thuẫn được xử lý xong bị bỏ qua và không bao giờ báo lại, ... ok
+test_3_split_forgets_answers (__main__.Bugs.test_3_split_forgets_answers)
+Sau khi tách, các câu trả lời đã có ở mức thô không chuyển xuống mức mịn: hỏi lại từ đầu cùng nội dung đã được xác nhận. ... ok
+test_4_content_key_is_a_set_so_topics_multiply (__main__.Bugs.test_4_content_key_is_a_set_so_topics_multiply)
+Mức mịn dùng TẬP nội dung trong chuỗi: 4 nội dung sinh tới 15 khoá; mỗi khoá hỏi 2 người. ... ok
+test_5_questions_during_eval_booked_to_tune (__main__.Bugs.test_5_questions_during_eval_booked_to_tune)
+asked[] gắn với chuỗi được hỏi, không với lúc hỏi: câu hỏi làm rõ đặt trong eval về chuỗi thuộc tune không vào asked_eval. ... ok
+test_6_answers_after_end_of_log_still_score (__main__.Bugs.test_6_answers_after_end_of_log_still_score)
+Log kết thúc ở giờ 2, câu trả lời về ở giờ 24: chuỗi giữ vẫn được tính là phát hiện đúng. ... ok
+test_7_always_disagreeing_case (__main__.Bugs.test_7_always_disagreeing_case)
+Một chuỗi mà hai người luôn trái nhau: số phiếu lẻ nên dừng sau 3 lượt, không lặp vô hạn (KHÔNG phải lỗi). ... ok
+test_ok_no_sequence_is_held_forever (__main__.Bugs.test_ok_no_sequence_is_held_forever)
+KHÔNG phải lỗi: với trả lời đúng hoặc sai ngẫu nhiên, sau run() mọi khoá đều có kết luận và không còn chuỗi bị giữ. ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.392s
+
+OK

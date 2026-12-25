@@ -1,0 +1,12 @@
+             seed  total  unknown      fp  fp_unknown  removed  removed_unknown
+kind   cap
+global 512  141.5  512.0     13.0  3086.0       337.0   3014.0            329.0
+       768  141.5  543.0      0.0    71.0         0.0      NaN              NaN
+node   512  141.5  469.0      0.0    47.0         0.0      0.0              0.0
+       768  141.5  469.0      0.0    47.0         0.0      NaN              NaN
+            hit  has_unknown      fp  fp_unknown   removed  removed_unknown
+kind   cap
+global 512  200          200  384335      322800  350529.0         315015.0
+       768    0            0   33815           0       0.0              0.0
+node   512    0            0   37543           0       0.0              0.0
+       768    0            0   37543           0       0.0              0.0

@@ -1,0 +1,49 @@
+--- a/nghien_cuu/chang1/scripts/c1a_2_answers.py
++++ b/nghien_cuu/chang1/scripts/c1a_2_answers.py
+@@ -3,7 +3,10 @@
+ from c1a_common import *
+ import time, csv, re
+ # Chạy tiếp được: mỗi dòng ghi ngay vào c1a_tra_loi.log, cấu hình đã có thì bỏ qua. CSV dựng lại từ file log này (số làm tròn 3 chữ số).
+-LOG = "nghien_cuu/chang1/c1a_tra_loi.log"
++KIND = os.environ.get("C1A_KIND", "both")
++if KIND not in ("global", "node", "both"):
++    raise ValueError(KIND)
++LOG = f"nghien_cuu/chang1/c1a_tra_loi_{KIND}.log"
+ done = {m.groups() for m in re.finditer(r"^kind=(\S+) case=(.*?) draws=", open(LOG).read() if os.path.exists(LOG) else "", re.M)}
+ DRAWS = 40
+ L, rows = raw_lines(), []
+@@ -12,9 +15,16 @@
+     s = Data(d.name, [d.seqs[i] for i in ix], d.y[ix], d.end[ix], np.array([], int), d.hist[ix], d.ev[ix], line_labels=[d.line_labels[i] for i in ix])
+     return s, np.concatenate([f[d.off[i]:d.off[i+1]] for i in ix]), [content[i] for i in ix]
+ for kind in ("global", "node"):
++    if KIND != "both" and kind != KIND:
++        continue
+     d0, c0 = load(kind, L); f0, _ = rare_score(d0)
+     d, f, content = shrink(d0, f0, c0, None)
+     labels = d.line_labels
++    # Mẫu hiếm và mức khoá chỉ phụ thuộc dữ liệu tĩnh. Không lưu câu trả lời,
++    # trạng thái hỏi hoặc nhãn vào bộ nhớ dùng chung giữa các lần mô phỏng.
++    static = Logged(d, f, 0.5, DAY, People(), 2, 10, content)
++    paths = {i: [(r, static.levels(i, r)) for r in static.reasons(i)]
++             for i in np.flatnonzero(static.candidates)}
+     def go(name, draws, people, answer="dòng", **kw):
+         if (kind, name) in done:
+             return
+@@ -22,7 +32,9 @@
+         r = []
+         t = time.time()
+         for s in range(draws):
+-            q, a, asked, late = mechanism(d, f, content, people=people(s), seed=s, **kw)
++            q = Logged(d, f, 0.5, DAY, people(s), 2, 10, content, seed=s, **kw)
++            q.paths = paths.copy()
++            a, asked, late = q.run()
+             v = scores(d, a, late)
+             open_ = sum(len(x.held) for x in q.topics.values())
+             r.append((v["F1"], v["F1_0h"], v["FP"], v["FN"], asked[d.ev].sum(), open_, sum(x.split for x in q.topics.values())))
+@@ -46,5 +58,5 @@
+     go("chỉ nhãn chuỗi + sai 5% độc lập", DRAWS, lambda s: People(.05, 0, s), "chuỗi")
+ keys = ["kind", "case", "draws", "F1", "F1_p5", "F1_min", "F1_khong_bao_muon", "FP", "FN", "hoi_eval", "con_giu", "tach"]
+ pat = re.compile("^" + " ".join(f"{k}=(.*?)" for k in keys) + r" \(\d+s\)$", re.M)
+-with open("nghien_cuu/chang1/c1a_tra_loi.csv", "w") as g:
++with open(LOG.removesuffix(".log") + ".csv", "w") as g:
+     w = csv.writer(g); w.writerow(keys); w.writerows(m.groups() for m in pat.finditer(open(LOG).read()))

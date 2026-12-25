@@ -1,0 +1,23 @@
+liberty [start, end) 260000000 265000000 lines 5000000 backward 0
+spirit [start, end) 265000000 270000000 lines 5000000 backward 0
+thunderbird [start, end) 205000000 210000000 lines 5000000 backward 0
+verified rows: 80520 random repeats: 0
+verified seeds, disjoint blocks (final), F1, strict F1, cap and paired costs
+select checks per scenario
+scenario  passed
+clean     True      4
+          False     2
+common    True      4
+          False     2
+iid       False     5
+          True      1
+Name: count, dtype: int64
+reserve checks per scenario
+scenario  passed
+clean     True      4
+          False     2
+common    True      4
+          False     2
+iid       False     5
+          True      1
+Name: count, dtype: int64

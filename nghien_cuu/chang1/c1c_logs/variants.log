@@ -1,0 +1,21 @@
+global hiện tại: F1 0.9602 FP 54 FN 104 hỏi 729 (4.26/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+global chờ mọi khoá (sửa lỗi 1): F1 0.9602 FP 54 FN 104 hỏi 729 (4.26/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+   chuỗi Normal trong 40% đầu 16236 dùng để đếm 16236 | chuỗi bất thường trong 40% đầu 2756
+global đếm trên MỌI chuỗi Normal của train: F1 0.9602 FP 54 FN 104 hỏi 729 (4.26/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+global đếm trên mẫu con 10000: F1 0.9599 FP 55 FN 104 hỏi 736 (4.30/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+global đếm trên mẫu con 5000: F1 0.9595 FP 57 FN 104 hỏi 755 (4.41/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+global train KHÔNG lọc nhãn (mọi chuỗi 40% đầu): F1 0.9102 FP 54 FN 286 hỏi 698 (4.08/ngày) khoá xấu/lành trong eval; TP muộn 0.0615 trung bình 1.34 giờ; chuỗi muộn 106 tổng giờ muộn 2301
+global không hỏi lại định kỳ (base=1e18): F1 0.9602 FP 54 FN 104 hỏi 516 (3.01/ngày) khoá xấu/lành trong eval; TP muộn 0.0530 trung bình 1.16 giờ; chuỗi muộn 101 tổng giờ muộn 2209
+global nhiễu 5% shared=0: F1 trung vị 0.957 p5 0.937; hỏi TB 786; hỏi trong eval bị ghi vào tune TB 0.2; chuỗi xấu được >=2 phiếu 'xấu' mà không báo TB 0.2; khoá bị tách TB 2.0; khoá mịn TB 3.9
+global nhiễu 5% shared=0.5: F1 trung vị 0.923 p5 0.558; hỏi TB 827; hỏi trong eval bị ghi vào tune TB 0.0; chuỗi xấu được >=2 phiếu 'xấu' mà không báo TB 0.8; khoá bị tách TB 12.8; khoá mịn TB 24.9
+node hiện tại: F1 0.9940 FP 43 FN 62 hỏi 455 (3.70/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3662
+node chờ mọi khoá (sửa lỗi 1): F1 0.9940 FP 43 FN 62 hỏi 455 (3.70/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3661
+   chuỗi Normal trong 40% đầu 35419 dùng để đếm 20000 | chuỗi bất thường trong 40% đầu 3993
+node đếm trên MỌI chuỗi Normal của train: F1 0.9942 FP 39 FN 62 hỏi 446 (3.62/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3662
+node đếm trên mẫu con 10000: F1 0.9940 FP 42 FN 62 hỏi 463 (3.76/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3662
+node đếm trên mẫu con 5000: F1 0.9939 FP 44 FN 62 hỏi 480 (3.90/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3662
+node train KHÔNG lọc nhãn (mọi chuỗi 40% đầu): F1 0.8513 FP 38 FN 2234 hỏi 379 (3.08/ngày) khoá xấu/lành trong eval; TP muộn 0.0261 trung bình 0.57 giờ; chuỗi muộn 170 tổng giờ muộn 3685
+node không hỏi lại định kỳ (base=1e18): F1 0.9940 FP 43 FN 62 hỏi 298 (2.42/ngày) khoá xấu/lành trong eval; TP muộn 0.0190 trung bình 0.42 giờ; chuỗi muộn 165 tổng giờ muộn 3662
+   phiên đóng do nghỉ > 1 giờ: 0.805 tổng; 0.966 trong bất thường
+node nhiễu 5% shared=0: F1 trung vị 0.994 p5 0.852; hỏi TB 491; hỏi trong eval bị ghi vào tune TB 0.3; chuỗi xấu được >=2 phiếu 'xấu' mà không báo TB 0.1; khoá bị tách TB 2.1; khoá mịn TB 2.6
+node nhiễu 5% shared=0.5: F1 trung vị 0.989 p5 0.967; hỏi TB 519; hỏi trong eval bị ghi vào tune TB 0.5; chuỗi xấu được >=2 phiếu 'xấu' mà không báo TB 0.6; khoá bị tách TB 10.9; khoá mịn TB 15.3

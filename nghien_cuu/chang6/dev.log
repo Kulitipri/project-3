@@ -1,0 +1,16 @@
+BGL rows unchanged: 24838
+verified rows: 26840 random repeats: 0
+verified seeds, disjoint blocks (final), F1, strict F1, cap and paired costs
+select checks per scenario
+scenario  passed
+clean     True      2
+common    True      2
+iid       False     1
+          True      1
+Name: count, dtype: int64
+reserve checks per scenario
+scenario  passed
+clean     True      2
+common    True      2
+iid       False     2
+Name: count, dtype: int64
