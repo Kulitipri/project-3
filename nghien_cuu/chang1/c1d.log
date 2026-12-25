@@ -1,9 +1,0 @@
-global tune khác cảnh báo 0 khác độ trễ 0 lệch lớn nhất (giây) 0.0
-global eval khác cảnh báo 0 khác độ trễ 0 lệch lớn nhất (giây) 0.0
-global không hỏi số đợt 816 bắt 682 bỏ sót 134 đợt báo giả 2769 F1 0.3196625263651277
-global tự điều chỉnh số đợt 816 bắt 681 bỏ sót 135 đợt báo giả 81 F1 0.8631178707224335
-node tune khác cảnh báo 0 khác độ trễ 0 lệch lớn nhất (giây) 0.0
-node eval khác cảnh báo 0 khác độ trễ 1 lệch lớn nhất (giây) 2214.0
-  chỉ số 78733 A3 82087.0 A4 84301.0 nhãn 1 lý do và giờ về so với lúc đóng chuỗi (giây) [(348, 81962, False), (352, 82087, True), (350, 84301, True)]
-node không hỏi số đợt 575 bắt 481 bỏ sót 94 đợt báo giả 2161 F1 0.2990363692881567
-node tự điều chỉnh số đợt 575 bắt 481 bỏ sót 94 đợt báo giả 58 F1 0.8635547576301615

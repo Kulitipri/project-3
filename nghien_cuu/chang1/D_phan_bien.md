@@ -8,7 +8,7 @@ Tôi biết điểm tổng hợp của A, B và C. Tôi cố bác bỏ hai diễ
 
 ## Điều thay đổi sau khi phản biện
 
-**Không thể suy ra rằng cơ chế hỏi làm bỏ sót thêm hàng chục nguyên nhân lỗi.** Ở phần C, một đợt được tính là phát hiện khi bất cứ mẫu nào làm chuỗi chứa nó bị báo. Phép chấm đó phù hợp với người trực đọc lại cả chuỗi. Tôi thay điều kiện bằng việc chính mẫu mang dòng xấu phải có khả năng gây báo. Kết quả thay đổi rõ nhất ở đối chứng không hỏi, vì cách này báo nhiều chuỗi có cả mẫu hiếm lành và mẫu quen xấu. Xem `scripts/c1c_extra.py:11–17`, `c1c_logs/incident.log:9,16,26,33`, [mã kiểm tra](c1d.patch) dòng 27–53 và [kết quả](c1d.log) dòng 3–4, 8–9.
+**Không thể suy ra rằng cơ chế hỏi làm bỏ sót thêm hàng chục nguyên nhân lỗi.** Ở phần C, một đợt được tính là phát hiện khi bất cứ mẫu nào làm chuỗi chứa nó bị báo. Phép chấm đó phù hợp với người trực đọc lại cả chuỗi. Tôi thay điều kiện bằng việc chính mẫu mang dòng xấu phải có khả năng gây báo. Kết quả thay đổi rõ nhất ở đối chứng không hỏi, vì cách này báo nhiều chuỗi có cả mẫu hiếm lành và mẫu quen xấu. Xem `scripts/c1c_extra.py:11–17`, `c1c_logs/incident.log:9,16,26,33`, [mã kiểm tra](https://github.com/Kulitipri/project-3/blob/9ed2e8c/nghien_cuu/chang1/c1d.patch) dòng 27–53 và [kết quả](https://github.com/Kulitipri/project-3/blob/9ed2e8c/nghien_cuu/chang1/c1d.log) dòng 3–4, 8–9.
 
 | Phạm vi và cách hỏi | Bỏ sót khi chỉ cần báo cùng chuỗi | Bỏ sót khi yêu cầu đúng mẫu | Đợt báo giả theo mẫu có thể gây báo | F1 khi yêu cầu đúng mẫu |
 |---|---:|---:|---:|---:|

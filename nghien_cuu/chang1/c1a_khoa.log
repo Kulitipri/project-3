@@ -1,6 +1,0 @@
-Fri Dec 25 02:48:17 UTC 2026 — Khoá kiểm lại phần A, mục 4 trước khi tính kết quả mới.
-Tôi kiểm tra giả thuyết rằng khi xác suất sai là 5%, lỗi cố định theo mẫu mà cả nhóm cùng mắc làm giảm trung vị và phân vị 5 của F1 nhiều hơn lỗi độc lập trên cả hai cách gom. Khi mất 10% lượt trả lời độc lập, tôi kiểm tra liệu hỏi lại có cải thiện trung vị F1 và giảm số chuỗi còn giữ so với để mất hẳn. Số cũ của cách gom toàn hệ thống đã biết. Đây là kiểm tra thăm dò.
-Tôi dùng commit 37af1a758aaa4d2a319d8936e46198d1a139dc25, Python 3.12.14, BGL, configs/config_hpc.yaml, ngưỡng hiếm ≤5, chia 40/10/50, hỏi đầu 2 lượt, hệ số 10, trễ 24 giờ. Tôi chạy đủ 36 cấu hình mỗi cách gom, đúng như c1a_2_answers.py dòng 34–46, 40 hạt giống 0–39 mỗi dòng ngẫu nhiên và một lần mỗi dòng không nhiễu. Tôi báo toàn bộ trường dòng 30, với phân vị 5 nội suy tuyến tính và F1 nghiêm ngặt trừ mọi chuỗi xấu báo trễ. Tôi đối chiếu phần trùng bằng cách chạy lại cả hai cách gom, bỏ qua thời gian tính.
-4298d9ae356b9dd44bc3835af453566ca69901b3b91ed7a283d5297ec6e2fad2  nghien_cuu/chang1/scripts/c1a_common.py
-63902cfe0247df63e6bb5f13de26fed625ac53e2ead20ec91cc5f232ee0756cd  nghien_cuu/chang1/scripts/c1a_2_answers.py
-db10f1dde25c94b02c5e65b6b7811b27d8e459f4731ffe4b2172fa16bfc3f494  nghien_cuu/chang1/c1a_tra_loi.log

@@ -4,7 +4,7 @@
 
 ## Kết quả kiểm trên cả hai cách gom
 
-Tôi chạy lại 800 tổ hợp (hai trần, hai cách gom, 200 hạt). Bản vá chính có module `src.review_audit` đối chiếu số báo nhầm từng lần với thí nghiệm gốc. Tất cả khớp. [Bảng chi tiết](bgl/diagnosis.csv) và [tổng hợp](chan_doan.log) cho thấy sự khác biệt nằm ở cách cấp lượt khi luồng kéo dài.
+Tôi chạy lại 800 tổ hợp (hai trần, hai cách gom, 200 hạt). Bản vá chính có module `src.review_audit` đối chiếu số báo nhầm từng lần với thí nghiệm gốc. Tất cả khớp. [Bảng chi tiết](bgl/diagnosis.csv) và [tổng hợp](https://github.com/Kulitipri/project-3/blob/9ed2e8c/nghien_cuu/chang5/chan_doan.log) cho thấy sự khác biệt nằm ở cách cấp lượt khi luồng kéo dài.
 
 * Với toàn hệ thống, cả 200 lần đều chạm 512 và còn mẫu chưa từng hỏi. Trung vị là 13 mẫu. Trong 384.335 lượt báo giả cộng trên các lần mô phỏng, 322.800 lượt (84,0%) có ít nhất một mẫu như vậy. Khi nâng trần lên 768, cả 200 lần đều còn dư và không còn mẫu chưa hỏi. Trong 350.529 lượt báo giả biến mất, 315.015 (89,9%) từng có mẫu chưa hỏi. Tôi đếm từng chuỗi một lần trong mỗi lần chạy, kể cả khi nhiều mẫu cùng xuất hiện. Đây không phải 350.529 chuỗi khác nhau trong BGL.
 * Với midplane, không lần nào chạm 512. Cả hai trần đều cho trung vị 469 phiếu, 47 báo giả và không có mẫu chưa hỏi. Không báo giả nào biến mất khi nâng trần.
